@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+}
+
+.leaflet-container {
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  z-index: 10;
+}
+
+.command-ward-tooltip {
+  background: rgba(8, 14, 29, 0.92) !important;
+  border: 1px solid rgba(99, 102, 241, 0.45) !important;
+  color: #f8fafc !important;
+  border-radius: 0.5rem !important;
+  padding: 0.35rem 0.6rem !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25) !important;
+}
+
+.command-ward-tooltip::before {
+  border-top-color: rgba(8, 14, 29, 0.92) !important;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 0.9rem !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18) !important;
+}
