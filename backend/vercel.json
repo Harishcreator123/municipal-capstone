@@ -4,11 +4,5 @@
     "app/main.py": {
       "maxDuration": 60
     }
-  },
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/app/main.py" },
-    { "source": "/docs", "destination": "/app/main.py" },
-    { "source": "/openapi.json", "destination": "/app/main.py" },
-    { "source": "/", "destination": "/app/main.py" }
-  ]
+  }
 }
