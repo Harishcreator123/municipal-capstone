@@ -113,7 +113,8 @@ def health_check(db: Session = Depends(get_db)) -> JSONResponse:
                 "database": "connected",
                 "database_name": row["database_name"],
                 "postgis_version": row["postgis_version"],
-                "storage_provider": "supabase" if settings.use_supabase_storage else "local",
+                "storage_provider": settings.storage_provider,
+                "storage_bucket": settings.storage_bucket,
             },
         )
     except Exception as exc:

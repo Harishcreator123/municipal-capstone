@@ -8,18 +8,23 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Eye,
+  EyeOff,
   ExternalLink,
   FileText,
   GitBranch,
   History,
+  ImageOff,
   Layers,
   Loader2,
   Mail,
   MapPin,
+  MessageSquarePlus,
   Navigation,
   Paperclip,
   Phone,
   PhoneCall,
+  Radar,
   RefreshCw,
   RotateCcw,
   Send,
@@ -28,23 +33,145 @@ import {
   Sparkles,
   User,
   Users,
+  X,
   XCircle,
+  ZoomIn,
 } from 'lucide-react';
 import {
   ChannelBadge,
   PriorityBadge,
   SlaCountdown,
   StatusBadge,
+  StatusGuidePopover,
   formatDateTime,
+  getStatusLabel,
   toDateTimeLocalValue,
 } from '../components/Badges';
 import { api } from '../lib/api';
 import type {
   AllowedTransition,
   ComplaintDetail,
+  ComplaintMediaItem,
   LocalTeam,
+  NearbyDuplicateCandidate,
   Subdivision,
 } from '../types/api';
+
+const UNASSIGNED_STATUSES = new Set(['SUBMITTED', 'UNDER_REVIEW', 'REOPENED']);
+const ACTIVE_REASSIGN_STATUSES = new Set([
+  'ASSIGNED',
+  'ACCEPTED',
+  'IN_PROGRESS',
+  'BLOCKED',
+  'RETURNED_FOR_REWORK',
+]);
+
+function MediaPreviewCard({
+  media,
+  onOpenLightbox,
+  compact = false,
+}: {
+  media: ComplaintMediaItem;
+  onOpenLightbox: (m: ComplaintMediaItem) => void;
+  compact?: boolean;
+}) {
+  const [broken, setBroken] = useState(false);
+  const isImg = Boolean(media.mime_type?.startsWith('image/'));
+  const isVid = Boolean(media.mime_type?.startsWith('video/'));
+  const heightCls = compact ? 'h-32' : 'h-40';
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 transition hover:border-command-600/40">
+      {isImg ? (
+        broken ? (
+          <div
+            className={`flex ${heightCls} flex-col items-center justify-center gap-1.5 bg-slate-100 px-3 text-center text-slate-500`}
+          >
+            <ImageOff className="h-7 w-7 text-slate-400" />
+            <span className="text-[11px] font-bold text-slate-600">Image preview unavailable</span>
+            <span className="max-w-full truncate font-mono text-[10px] text-slate-400">
+              {media.file_name || media.object_key}
+            </span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenLightbox(media)}
+            className="group relative block w-full overflow-hidden bg-slate-200 focus:outline-none"
+          >
+            <img
+              src={media.preview_url}
+              alt={media.file_name || 'Evidence'}
+              onError={() => setBroken(true)}
+              className={`${heightCls} w-full object-cover transition duration-200 group-hover:scale-[1.02]`}
+            />
+            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-slate-900/75 px-2 py-1 text-[10px] font-bold text-white opacity-0 backdrop-blur transition group-hover:opacity-100">
+              <ZoomIn className="h-3 w-3" />
+              Preview
+            </span>
+          </button>
+        )
+      ) : isVid ? (
+        <div className="relative bg-black">
+          <video
+            src={media.preview_url}
+            controls
+            onError={() => setBroken(true)}
+            className={`${heightCls} w-full bg-black`}
+          />
+          <button
+            type="button"
+            onClick={() => onOpenLightbox(media)}
+            className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-slate-900/80 px-2 py-1 text-[10px] font-bold text-white hover:bg-slate-900"
+          >
+            <ZoomIn className="h-3 w-3" />
+            Expand
+          </button>
+        </div>
+      ) : (
+        <div className={`flex ${compact ? 'h-24' : 'h-28'} flex-col items-center justify-center gap-1 bg-indigo-50 text-indigo-700`}>
+          <FileText className="h-8 w-8" />
+          <span className="text-[10px] font-bold uppercase tracking-wider">
+            {media.mime_type || 'Document'}
+          </span>
+        </div>
+      )}
+
+      <div className="p-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="rounded bg-command-100 px-2 py-0.5 text-[10px] font-extrabold text-command-800">
+            {media.media_stage.replace(/_/g, ' ')}
+          </span>
+          <div className="flex items-center gap-2">
+            {(isImg || isVid) && !broken && (
+              <button
+                type="button"
+                onClick={() => onOpenLightbox(media)}
+                className="font-semibold text-command-700 hover:underline"
+              >
+                Lightbox
+              </button>
+            )}
+            <a
+              href={media.preview_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-command-600 hover:underline"
+            >
+              Open <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        </div>
+        <div className="mt-1 truncate font-bold text-slate-800">
+          {media.file_name || media.object_key}
+        </div>
+        <div className="text-[11px] text-slate-500">
+          {media.uploaded_by_name || 'User'} • {formatDateTime(media.created_at)}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ComplaintTriagePage() {
   const { id } = useParams<{ id: string }>();
@@ -61,25 +188,46 @@ export function ComplaintTriagePage() {
     message: string;
   } | null>(null);
 
-  // Assignment form state
+  // Assignment / Reassignment form state
   const [assignSubdivisionId, setAssignSubdivisionId] = useState<string>('');
   const [assignTeamId, setAssignTeamId] = useState<string>('');
   const [assignDeadline, setAssignDeadline] = useState<string>('');
   const [assignReason, setAssignReason] = useState<string>('');
   const [assigning, setAssigning] = useState(false);
 
-  // FSM status transition state
+  // Ticket status transition state
   const [selectedTransition, setSelectedTransition] = useState<AllowedTransition | null>(null);
   const [transitionReason, setTransitionReason] = useState<string>('');
   const [transitioning, setTransitioning] = useState(false);
 
-  // Verification review state
+  // Verification review state (Level 1 Office Check -> Level 2 Citizen Review)
   const [reviewRemarks, setReviewRemarks] = useState<string>('');
   const [moveToCitizenConfirm, setMoveToCitizenConfirm] = useState<boolean>(true);
   const [reviewingReportId, setReviewingReportId] = useState<string | null>(null);
 
-  // Duplicate link review state
+  // Duplicate cluster review + on-demand PostGIS nearby scan + explicit merge confirmation
   const [reviewingLinkId, setReviewingLinkId] = useState<string | null>(null);
+  const [scanningDuplicates, setScanningDuplicates] = useState(false);
+  const [nearbyDuplicates, setNearbyDuplicates] = useState<NearbyDuplicateCandidate[] | null>(null);
+  const [nearbyMeta, setNearbyMeta] = useState<{ radius: number; windowDays: number; hasGps: boolean } | null>(null);
+  const [pendingMergeCandidate, setPendingMergeCandidate] = useState<NearbyDuplicateCandidate | null>(null);
+  const [mergeReason, setMergeReason] = useState('');
+  const [mergingDuplicate, setMergingDuplicate] = useState(false);
+
+  // Official Update / Request Info message form
+  const [msgType, setMsgType] = useState<'OFFICIAL_UPDATE' | 'INFO_REQUEST' | 'INTERNAL_NOTE'>(
+    'OFFICIAL_UPDATE'
+  );
+  const [msgBody, setMsgBody] = useState('');
+  const [msgVisibleToCitizen, setMsgVisibleToCitizen] = useState(true);
+  const [sendingMsg, setSendingMsg] = useState(false);
+
+  // Inline Media Lightbox Modal
+  const [lightboxMedia, setLightboxMedia] = useState<ComplaintMediaItem | null>(null);
+
+  const notifySidebarRefresh = () => {
+    window.dispatchEvent(new CustomEvent('mpmrs:analytics-updated'));
+  };
 
   const loadAll = async () => {
     if (!id) return;
@@ -115,14 +263,61 @@ export function ComplaintTriagePage() {
     setActionBanner(null);
     setSelectedTransition(null);
     setTransitionReason('');
+    setNearbyDuplicates(null);
+    setPendingMergeCandidate(null);
+    setLightboxMedia(null);
     loadAll();
   }, [id]);
+
+  // Close lightbox on Escape key
+  useEffect(() => {
+    if (!lightboxMedia) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxMedia(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [lightboxMedia]);
 
   const filteredTeams = useMemo(() => {
     if (!assignSubdivisionId) return [];
     const sid = Number(assignSubdivisionId);
     return teams.filter((t) => t.subdivision_id === sid && t.is_active);
   }, [teams, assignSubdivisionId]);
+
+  // Subcategory-filtered checklist items: show ONLY answers belonging to ticket's subcategory and hide null/empty/unrelated keys
+  const filteredChecklistItems = useMemo(() => {
+    const responses = detail?.checklist_responses || {};
+    const schema = detail?.checklist_schema || [];
+    const isPresent = (val: unknown) =>
+      val !== null && val !== undefined && !(typeof val === 'string' && val.trim() === '');
+
+    if (schema.length > 0) {
+      const items: Array<{ key: string; label: string; value: unknown }> = [];
+      const seen = new Set<string>();
+      for (const q of schema) {
+        const qKey = (q.id || q.key || '').trim();
+        if (!qKey || seen.has(qKey)) continue;
+        if (Object.prototype.hasOwnProperty.call(responses, qKey) && isPresent(responses[qKey])) {
+          seen.add(qKey);
+          items.push({
+            key: qKey,
+            label: q.label || qKey.replace(/_/g, ' '),
+            value: responses[qKey],
+          });
+        }
+      }
+      return items;
+    }
+
+    return Object.entries(responses)
+      .filter(([, val]) => isPresent(val))
+      .map(([k, val]) => ({
+        key: k,
+        label: k.replace(/_/g, ' '),
+        value: val,
+      }));
+  }, [detail?.checklist_responses, detail?.checklist_schema]);
 
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +326,7 @@ export function ComplaintTriagePage() {
     setAssigning(true);
     try {
       const deadlineIso = assignDeadline ? new Date(assignDeadline).toISOString() : null;
-      await api.assignComplaint(detail.id, {
+      const resp = await api.assignComplaint(detail.id, {
         subdivision_id: Number(assignSubdivisionId),
         local_team_id: assignTeamId ? Number(assignTeamId) : null,
         approved_deadline_at: deadlineIso,
@@ -141,9 +336,12 @@ export function ComplaintTriagePage() {
       setAssignReason('');
       setActionBanner({
         type: 'success',
-        message: 'Office, team, and SLA deadline assigned successfully (status updated to ASSIGNED).',
+        message: resp.is_reassignment
+          ? `Ticket reassigned and SLA updated — active status preserved as ${getStatusLabel(resp.complaint.status)}.`
+          : 'Office, team, and SLA deadline assigned successfully (status updated to Assigned to Office).',
       });
       await loadAll();
+      notifySidebarRefresh();
     } catch (err) {
       setActionBanner({
         type: 'error',
@@ -160,7 +358,7 @@ export function ComplaintTriagePage() {
     if (selectedTransition.requires_reason && !transitionReason.trim()) {
       setActionBanner({
         type: 'error',
-        message: `A reason is required to transition to ${selectedTransition.to_status}.`,
+        message: `A reason is required to move this ticket to ${getStatusLabel(selectedTransition.to_status)}.`,
       });
       return;
     }
@@ -177,13 +375,14 @@ export function ComplaintTriagePage() {
       setTransitionReason('');
       setActionBanner({
         type: 'success',
-        message: `Ticket ${resp.ticket_no} transitioned to ${resp.status} (version v${resp.version}).`,
+        message: `Ticket ${resp.ticket_no} moved to ${getStatusLabel(resp.status)}.`,
       });
       await loadAll();
+      notifySidebarRefresh();
     } catch (err) {
       setActionBanner({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Status transition failed.',
+        message: err instanceof Error ? err.message : 'Status update failed.',
       });
     } finally {
       setTransitioning(false);
@@ -198,7 +397,7 @@ export function ComplaintTriagePage() {
     if (decision === 'RETURNED_FOR_REWORK' && !reviewRemarks.trim()) {
       setActionBanner({
         type: 'error',
-        message: 'Please provide clear review remarks before returning work for rework.',
+        message: 'Please provide clear review remarks before sending work back for rework.',
       });
       return;
     }
@@ -215,14 +414,15 @@ export function ComplaintTriagePage() {
         type: 'success',
         message:
           decision === 'VERIFIED'
-            ? `Verification approved — ticket moved to ${resp.complaint.status}.`
-            : 'Verification rejected — ticket returned to field team (RETURNED_FOR_REWORK).',
+            ? `Office check approved — ticket moved to ${getStatusLabel(resp.complaint.status)}.`
+            : 'Work sent back to the subdivision crew for rework.',
       });
       await loadAll();
+      notifySidebarRefresh();
     } catch (err) {
       setActionBanner({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Verification review failed.',
+        message: err instanceof Error ? err.message : 'Office verification review failed.',
       });
     } finally {
       setReviewingReportId(null);
@@ -245,10 +445,11 @@ export function ComplaintTriagePage() {
         type: 'success',
         message:
           action === 'CONFIRMED'
-            ? 'Duplicate confirmed — linked complaint marked as DUPLICATE_LINKED.'
+            ? 'Duplicate confirmed — child ticket preserved and linked as Linked as Duplicate.'
             : 'Duplicate suggestion dismissed.',
       });
       await loadAll();
+      notifySidebarRefresh();
     } catch (err) {
       setActionBanner({
         type: 'error',
@@ -256,6 +457,89 @@ export function ComplaintTriagePage() {
       });
     } finally {
       setReviewingLinkId(null);
+    }
+  };
+
+  const handleScanNearbyDuplicates = async () => {
+    if (!detail) return;
+    setActionBanner(null);
+    setPendingMergeCandidate(null);
+    setScanningDuplicates(true);
+    try {
+      const resp = await api.findNearbyDuplicates(detail.id, { radius_m: 100 });
+      setNearbyDuplicates(resp.candidates);
+      setNearbyMeta({
+        radius: resp.radius_meters,
+        windowDays: resp.window_days,
+        hasGps: resp.has_gps,
+      });
+    } catch (err) {
+      setActionBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Nearby duplicate scan failed.',
+      });
+    } finally {
+      setScanningDuplicates(false);
+    }
+  };
+
+  const handleConfirmMergeDuplicate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || !pendingMergeCandidate) return;
+    setActionBanner(null);
+    setMergingDuplicate(true);
+    try {
+      const resp = await api.mergeDuplicate(detail.id, {
+        child_complaint_id: pendingMergeCandidate.complaint_id,
+        confirm: true,
+        reason: mergeReason.trim() || null,
+      });
+      setPendingMergeCandidate(null);
+      setMergeReason('');
+      setActionBanner({
+        type: 'success',
+        message: `Ticket ${resp.linked_complaint.ticket_no} linked as a duplicate under ${detail.ticket_no} and preserved in audit records.`,
+      });
+      await loadAll();
+      await handleScanNearbyDuplicates();
+      notifySidebarRefresh();
+    } catch (err) {
+      setActionBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Duplicate merge failed.',
+      });
+    } finally {
+      setMergingDuplicate(false);
+    }
+  };
+
+  const handleSendOfficialMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || !msgBody.trim()) return;
+    setActionBanner(null);
+    setSendingMsg(true);
+    try {
+      await api.postComplaintMessage(detail.id, {
+        body: msgBody.trim(),
+        message_type: msgType,
+        visible_to_citizen: msgType === 'INTERNAL_NOTE' ? false : msgVisibleToCitizen,
+      });
+      setMsgBody('');
+      setActionBanner({
+        type: 'success',
+        message:
+          msgType === 'INTERNAL_NOTE'
+            ? 'Internal officer note saved.'
+            : 'Official update posted — citizen can now see this message on My Complaints.',
+      });
+      await loadAll();
+    } catch (err) {
+      setActionBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to send official update.',
+      });
+    } finally {
+      setSendingMsg(false);
     }
   };
 
@@ -287,19 +571,29 @@ export function ComplaintTriagePage() {
   }
 
   const reason = detail.priority_reason || {};
-  const checklistEntries = Object.entries(detail.checklist_responses || {});
   const pendingReports = detail.verification_reports.filter(
     (r) => r.verification_status === 'PENDING'
   );
+  const intakeMedia = detail.media.filter((m) => m.media_stage === 'INTAKE');
+  const completionAndInspectionMedia = detail.media.filter(
+    (m) => m.media_stage === 'COMPLETION' || m.media_stage === 'INSPECTION'
+  );
+  const officialDocs = detail.media.filter((m) => m.media_stage === 'OFFICIAL_DOC');
   const hasCompletionPhoto = detail.media.some((m) => m.media_stage === 'COMPLETION');
   const hasInspectionEvidence =
     detail.verification_reports.length > 0 ||
     detail.media.some((m) => m.media_stage === 'INSPECTION');
-  const hasOfficialDoc = detail.media.some((m) => m.media_stage === 'OFFICIAL_DOC');
+  const hasOfficialDoc = officialDocs.length > 0;
+
   const isSosMode = Boolean(detail.is_sos_mode);
   const isCriticalFastTrack =
     isSosMode || reason.fast_track_tier === 'CRITICAL FAST-TRACK';
   const callbackPhone = detail.citizen_callback_phone || detail.citizen_phone;
+
+  const isUnassignedState = UNASSIGNED_STATUSES.has(detail.status);
+  const isActiveReassignState = ACTIVE_REASSIGN_STATUSES.has(detail.status);
+  const canAssignOrReassign = isUnassignedState || isActiveReassignState;
+  const messages = detail.messages || [];
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -318,7 +612,7 @@ export function ComplaintTriagePage() {
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Sync Latest State (v{detail.version})
+          Refresh Ticket
         </button>
       </div>
 
@@ -419,9 +713,6 @@ export function ComplaintTriagePage() {
                 isEmergency={detail.is_emergency}
               />
               <ChannelBadge channel={detail.channel} />
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
-                v{detail.version}
-              </span>
             </div>
 
             <h1 className="mt-3 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
@@ -442,27 +733,39 @@ export function ComplaintTriagePage() {
                 {detail.category_code} — {detail.category_name}
               </span>
             </div>
+            {detail.subcategory_name && (
+              <div>
+                Issue Type:{' '}
+                <span className="font-semibold text-slate-700">
+                  {detail.subcategory_code ? `[${detail.subcategory_code}] ` : ''}
+                  {detail.subcategory_name}
+                </span>
+              </div>
+            )}
             <div>Filed: {formatDateTime(detail.created_at)}</div>
           </div>
         </div>
 
-        {/* FSM Status Action Bar (Optimistic Locking) */}
+        {/* Ticket Status & Actions Bar (expected_version passed silently) */}
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
               <GitBranch className="h-4 w-4 text-command-600" />
-              FSM Status Action Bar (Optimistic Lock v{detail.version})
+              Ticket Status &amp; Actions
             </div>
-            <span className="text-[11px] text-slate-500">
-              {detail.allowed_transitions.length} role-permitted transition
-              {detail.allowed_transitions.length === 1 ? '' : 's'}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-[11px] text-slate-500">
+                {detail.allowed_transitions.length} available action
+                {detail.allowed_transitions.length === 1 ? '' : 's'}
+              </span>
+              <StatusGuidePopover align="right" />
+            </div>
           </div>
 
           {detail.allowed_transitions.length === 0 ? (
             <p className="mt-2 text-xs text-slate-500">
-              No direct status transitions available for your role from{' '}
-              <strong>{detail.status}</strong>.
+              No direct status changes are available for your role while the ticket is{' '}
+              <strong>{getStatusLabel(detail.status)}</strong>.
             </p>
           ) : (
             <>
@@ -480,7 +783,7 @@ export function ComplaintTriagePage() {
                           : 'border-slate-300 bg-white text-slate-800 hover:border-command-600 hover:bg-command-50'
                       }`}
                     >
-                      <span>→ {tr.to_status.replace(/_/g, ' ')}</span>
+                      <span>→ {getStatusLabel(tr.to_status)}</span>
                       {tr.requires_reason && (
                         <span
                           className={`rounded px-1.5 py-0.5 text-[10px] ${
@@ -515,7 +818,7 @@ export function ComplaintTriagePage() {
                 >
                   <div className="flex-1">
                     <label className="block text-xs font-bold text-slate-700">
-                      Transition Reason{' '}
+                      Action Notes{' '}
                       {selectedTransition.requires_reason ? (
                         <span className="text-rose-600">* (Required)</span>
                       ) : (
@@ -527,7 +830,7 @@ export function ComplaintTriagePage() {
                       required={selectedTransition.requires_reason}
                       value={transitionReason}
                       onChange={(e) => setTransitionReason(e.target.value)}
-                      placeholder={`Enter remarks for transitioning to ${selectedTransition.to_status}...`}
+                      placeholder={`Enter remarks for moving to "${getStatusLabel(selectedTransition.to_status)}"...`}
                       className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-command-600"
                     />
                   </div>
@@ -542,7 +845,7 @@ export function ComplaintTriagePage() {
                       ) : (
                         <Send className="h-3.5 w-3.5" />
                       )}
-                      Apply Transition
+                      Confirm Update
                     </button>
                     <button
                       type="button"
@@ -559,7 +862,7 @@ export function ComplaintTriagePage() {
         </div>
       </section>
 
-      {/* Verification Review Panel (Prominent when PENDING_VERIFICATION or pending reports exist) */}
+      {/* Level-1 Office Check Panel with Side-by-Side Before vs. After Comparison */}
       {(detail.verification_reports.length > 0 || detail.status === 'PENDING_VERIFICATION') && (
         <section
           className={`rounded-3xl border p-6 shadow-sm ${
@@ -572,12 +875,13 @@ export function ComplaintTriagePage() {
             <div>
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
                 <ClipboardCheck className="h-5 w-5 text-amber-700" />
-                Verification Review Panel ({detail.verification_reports.length} Report
-                {detail.verification_reports.length === 1 ? '' : 's'})
+                Level 1 Office Check — Before &amp; After Review ({detail.verification_reports.length}{' '}
+                Report{detail.verification_reports.length === 1 ? '' : 's'})
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                Inspect field work summary, inspection notes, and uploaded proof before approving
-                resolution or returning for rework.
+                Compare citizen intake proof against subdivision completion proof and inspection
+                notes before approving Level 1 check (proceeds to Citizen Review) or sending back for
+                rework.
               </p>
             </div>
 
@@ -613,8 +917,81 @@ export function ComplaintTriagePage() {
                       : 'bg-rose-100 text-rose-800'
                   }`}
                 >
-                  {hasOfficialDoc ? '✓' : '✗'} Official Doc
+                  {hasOfficialDoc ? '✓' : '✗'} Official Document
                 </span>
+              )}
+            </div>
+          </div>
+
+          {/* Side-by-Side Before (Citizen Intake) vs. After (Subdivision Fix) Comparison */}
+          <div className="mt-4 grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-2">
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                  Before (Citizen Intake)
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  {intakeMedia.length} file{intakeMedia.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              {intakeMedia.length > 0 ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {intakeMedia.map((m) => (
+                    <MediaPreviewCard
+                      key={m.id}
+                      media={m}
+                      compact
+                      onOpenLightbox={setLightboxMedia}
+                    />
+                  ))}
+                </div>
+              ) : officialDocs.length > 0 ? (
+                <div className="grid gap-3">
+                  {officialDocs.map((m) => (
+                    <MediaPreviewCard
+                      key={m.id}
+                      media={m}
+                      compact
+                      onOpenLightbox={setLightboxMedia}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                  {detail.requires_official_doc
+                    ? 'Administrative / document-based request — no street photo required at intake.'
+                    : 'No citizen intake photo attached (optional for this ticket).'}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
+                  After (Subdivision Fix)
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  {completionAndInspectionMedia.length} file
+                  {completionAndInspectionMedia.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              {completionAndInspectionMedia.length > 0 ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {completionAndInspectionMedia.map((m) => (
+                    <MediaPreviewCard
+                      key={m.id}
+                      media={m}
+                      compact
+                      onOpenLightbox={setLightboxMedia}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                  {detail.requires_completion_photo
+                    ? 'No completion photo attached yet — verify field report below before approving.'
+                    : 'Photo proof optional for this category — review inspection notes & official documents below.'}
+                </div>
               )}
             </div>
           </div>
@@ -669,7 +1046,7 @@ export function ComplaintTriagePage() {
                     <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700">
-                          Review Remarks (Required if Returning for Rework)
+                          Review Remarks (Required when Sending Back for Rework)
                         </label>
                         <textarea
                           rows={2}
@@ -687,7 +1064,8 @@ export function ComplaintTriagePage() {
                           onChange={(e) => setMoveToCitizenConfirm(e.target.checked)}
                           className="h-4 w-4 rounded border-slate-300 text-emerald-600"
                         />
-                        Move straight to AWAITING_CITIZEN_CONFIRMATION after approving
+                        Advance to Level 2 (Awaiting Citizen Review) immediately after approving
+                        Office Check
                       </label>
 
                       <div className="flex flex-wrap items-center gap-2.5">
@@ -702,7 +1080,7 @@ export function ComplaintTriagePage() {
                           ) : (
                             <ShieldCheck className="h-4 w-4" />
                           )}
-                          Approve Resolution (VERIFIED)
+                          Approve Office Check
                         </button>
                         <button
                           type="button"
@@ -711,7 +1089,7 @@ export function ComplaintTriagePage() {
                           className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-4 py-2.5 text-xs font-bold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Return for Rework
+                          Send Back for Rework
                         </button>
                       </div>
                     </div>
@@ -795,15 +1173,34 @@ export function ComplaintTriagePage() {
             )}
           </section>
 
-          {/* Duplicate Cluster Review Panel */}
+          {/* Duplicate Cluster Review & PostGIS Safe Merge */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Layers className="h-4 w-4 text-amber-600" />
-              Duplicate Cluster Review ({detail.complaint_links.length})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Layers className="h-4 w-4 text-amber-600" />
+                Duplicate Cluster Review ({detail.complaint_links.length})
+              </h2>
+              <button
+                type="button"
+                onClick={handleScanNearbyDuplicates}
+                disabled={scanningDuplicates}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 disabled:opacity-60"
+              >
+                {scanningDuplicates ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Radar className="h-3.5 w-3.5" />
+                )}
+                {scanningDuplicates ? 'Scanning 100m PostGIS...' : 'Find Nearby Duplicates'}
+              </button>
+            </div>
+
+            {/* Existing Suggested / Confirmed Links */}
             {detail.complaint_links.length === 0 ? (
               <p className="mt-2 text-xs text-slate-500">
-                No spatial or semantic duplicate links suggested for this ticket.
+                No automatic duplicate links recorded yet. Click{' '}
+                <strong>Find Nearby Duplicates</strong> to run a PostGIS 100 m scan across open
+                tickets in this municipality.
               </p>
             ) : (
               <div className="mt-4 space-y-3">
@@ -835,7 +1232,7 @@ export function ComplaintTriagePage() {
                           </Link>
                           <StatusBadge status={otherStatus} />
                           <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                            {isPrimary ? 'Newer Duplicate Candidate' : 'Earlier Primary Ticket'}
+                            {isPrimary ? 'Child Duplicate Ticket' : 'Master Primary Ticket'}
                           </span>
                         </div>
                         <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-xs font-extrabold text-amber-900">
@@ -895,33 +1292,175 @@ export function ComplaintTriagePage() {
                 })}
               </div>
             )}
+
+            {/* On-Demand PostGIS Nearby Duplicate Results + Explicit Merge Confirmation */}
+            {nearbyDuplicates !== null && (
+              <div className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-indigo-950">
+                    PostGIS Nearby Open Candidates ({nearbyDuplicates.length})
+                  </div>
+                  {nearbyMeta && (
+                    <span className="text-[11px] font-medium text-indigo-700">
+                      Same municipality • Cat {detail.category_code} •{' '}
+                      {nearbyMeta.hasGps ? `Within ${nearbyMeta.radius}m` : 'No GPS (text match)'} •
+                      Last {nearbyMeta.windowDays}d
+                    </span>
+                  )}
+                </div>
+
+                {nearbyDuplicates.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-600">
+                    No open duplicate candidates found within 100 m in this municipality and
+                    category.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2.5">
+                    {nearbyDuplicates.map((cand) => {
+                      const isConfirming =
+                        pendingMergeCandidate?.complaint_id === cand.complaint_id;
+                      return (
+                        <div
+                          key={cand.complaint_id}
+                          className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                to={`/complaints/${cand.complaint_id}`}
+                                className="font-mono font-extrabold text-command-700 hover:underline"
+                              >
+                                {cand.ticket_no}
+                              </Link>
+                              <StatusBadge status={cand.status} />
+                              {cand.subcategory_match && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  Same Subcategory
+                                </span>
+                              )}
+                            </div>
+                            <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-indigo-900">
+                              {(cand.similarity_score * 100).toFixed(0)}% match
+                            </span>
+                          </div>
+                          <div className="mt-1 font-bold text-slate-900">{cand.title}</div>
+                          <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] text-slate-600">
+                            {cand.distance_meters != null && (
+                              <span className="rounded bg-slate-100 px-2 py-0.5">
+                                Distance: <strong>{cand.distance_meters}m</strong>
+                              </span>
+                            )}
+                            {cand.score_breakdown.text_score != null && (
+                              <span className="rounded bg-slate-100 px-2 py-0.5">
+                                Text:{' '}
+                                <strong>{(cand.score_breakdown.text_score * 100).toFixed(0)}%</strong>
+                              </span>
+                            )}
+                            {cand.landmark && (
+                              <span className="truncate text-slate-500">• {cand.landmark}</span>
+                            )}
+                          </div>
+
+                          {!isConfirming ? (
+                            <div className="mt-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPendingMergeCandidate(cand);
+                                  setMergeReason('');
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                              >
+                                <Layers className="h-3.5 w-3.5" />
+                                Link as Duplicate of {detail.ticket_no}…
+                              </button>
+                            </div>
+                          ) : (
+                            <form
+                              onSubmit={handleConfirmMergeDuplicate}
+                              className="mt-3 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/80 p-3"
+                            >
+                              <div className="text-[11px] font-bold text-amber-950">
+                                Confirm Safe Merge: <span className="font-mono">{cand.ticket_no}</span>{' '}
+                                will be preserved in the database as{' '}
+                                <strong>Linked as Duplicate</strong> under master ticket{' '}
+                                <span className="font-mono">{detail.ticket_no}</span>.
+                              </div>
+                              <input
+                                type="text"
+                                value={mergeReason}
+                                onChange={(e) => setMergeReason(e.target.value)}
+                                placeholder="Optional officer merge reason (recorded in audit trail)..."
+                                className="w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-command-600"
+                              />
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={mergingDuplicate}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+                                >
+                                  {mergingDuplicate ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  )}
+                                  Confirm &amp; Link Duplicate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingMergeCandidate(null)}
+                                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
 
-          {/* Checklist Responses */}
+          {/* Subcategory-Filtered Intake Checklist Responses */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">Intake Checklist Responses</h2>
-            {checklistEntries.length === 0 ? (
-              <p className="mt-2 text-xs text-slate-500">No diagnostic checklist fields submitted.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900">Intake Checklist Responses</h2>
+              {detail.subcategory_code && (
+                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200">
+                  Subcategory {detail.subcategory_code}
+                </span>
+              )}
+            </div>
+            {filteredChecklistItems.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-500">
+                No subcategory checklist answers submitted for this ticket.
+              </p>
             ) : (
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                {checklistEntries.map(([k, v]) => (
+                {filteredChecklistItems.map((item) => (
                   <div
-                    key={k}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs"
+                    key={item.key}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs"
                   >
-                    <span className="font-semibold text-slate-600">
-                      {k.replace(/_/g, ' ')}
-                    </span>
+                    <span className="font-semibold leading-snug text-slate-700">{item.label}</span>
                     <span
-                      className={`rounded-md px-2 py-0.5 font-bold ${
-                        v === true
+                      className={`shrink-0 rounded-md px-2 py-0.5 font-bold ${
+                        item.value === true
                           ? 'bg-rose-100 text-rose-800'
-                          : v === false
+                          : item.value === false
                             ? 'bg-slate-200 text-slate-700'
                             : 'bg-indigo-100 text-indigo-800'
                       }`}
                     >
-                      {typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}
+                      {typeof item.value === 'boolean'
+                        ? item.value
+                          ? 'Yes'
+                          : 'No'
+                        : String(item.value)}
                     </span>
                   </div>
                 ))}
@@ -929,63 +1468,25 @@ export function ComplaintTriagePage() {
             )}
           </section>
 
-          {/* Media Evidence Gallery */}
+          {/* Media Evidence Gallery (with Lightbox & Broken-Image Fallback) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Paperclip className="h-4 w-4 text-command-600" />
               Media Evidence Gallery ({detail.media.length})
             </h2>
             {detail.media.length === 0 ? (
-              <p className="mt-2 text-xs text-slate-500">No media files uploaded yet.</p>
+              <p className="mt-2 text-xs text-slate-500">
+                No media files uploaded for this ticket yet.
+              </p>
             ) : (
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {detail.media.map((m) => {
-                  const isImg = m.mime_type?.startsWith('image/');
-                  const isVid = m.mime_type?.startsWith('video/');
-                  return (
-                    <div
-                      key={m.id}
-                      className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
-                    >
-                      {isImg ? (
-                        <a href={m.preview_url} target="_blank" rel="noreferrer">
-                          <img
-                            src={m.preview_url}
-                            alt={m.file_name || 'Evidence'}
-                            className="h-40 w-full object-cover"
-                          />
-                        </a>
-                      ) : isVid ? (
-                        <video src={m.preview_url} controls className="h-40 w-full bg-black" />
-                      ) : (
-                        <div className="flex h-28 items-center justify-center bg-indigo-50 text-indigo-700">
-                          <FileText className="h-9 w-9" />
-                        </div>
-                      )}
-                      <div className="p-3 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded bg-command-100 px-2 py-0.5 text-[10px] font-extrabold text-command-800">
-                            {m.media_stage}
-                          </span>
-                          <a
-                            href={m.preview_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-command-600 hover:underline"
-                          >
-                            Open <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                        <div className="mt-1 truncate font-bold text-slate-800">
-                          {m.file_name || m.object_key}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {m.uploaded_by_name || 'User'} • {formatDateTime(m.created_at)}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {detail.media.map((m) => (
+                  <MediaPreviewCard
+                    key={m.id}
+                    media={m}
+                    onOpenLightbox={setLightboxMedia}
+                  />
+                ))}
               </div>
             )}
           </section>
@@ -1020,17 +1521,34 @@ export function ComplaintTriagePage() {
           </section>
         </div>
 
-        {/* Right 5 Cols: Assign/Reassign Office Form, Citizen Metadata & Assignment History */}
+        {/* Right 5 Cols: Assign/Reassign Form, Official Update Box, Citizen Metadata & Assignment History */}
         <div className="space-y-6 lg:col-span-5">
-          {/* Assign / Reassign Office & Deadline Form */}
+          {/* Assign / Reassign Office & SLA Form */}
           <section className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm ring-1 ring-indigo-100">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
               <Building2 className="h-4 w-4 text-command-600" />
-              Assign / Reassign Office &amp; SLA Deadline
+              {isActiveReassignState
+                ? 'Reassign Office / Update SLA'
+                : 'Assign Office & Set SLA'}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Pre-populated with the DAA spatial router&apos;s recommended subdivision. Submitting
-              transitions ticket to <strong>ASSIGNED</strong> and records assignment history.
+              {isActiveReassignState ? (
+                <>
+                  Ticket is currently <strong>{getStatusLabel(detail.status)}</strong>. Reassigning
+                  updates the office, crew, or SLA deadline while preserving the active status and
+                  logging a <strong>Reassigned</strong> audit entry.
+                </>
+              ) : isUnassignedState ? (
+                <>
+                  Pre-populated with the DAA spatial router&apos;s recommended subdivision.
+                  Submitting dispatches the ticket to <strong>Assigned to Office</strong>.
+                </>
+              ) : (
+                <>
+                  Assignment is locked while this ticket is{' '}
+                  <strong>{getStatusLabel(detail.status)}</strong>.
+                </>
+              )}
             </p>
 
             <form onSubmit={handleAssignSubmit} className="mt-4 space-y-4">
@@ -1040,12 +1558,13 @@ export function ComplaintTriagePage() {
                 </label>
                 <select
                   required
+                  disabled={!canAssignOrReassign}
                   value={assignSubdivisionId}
                   onChange={(e) => {
                     setAssignSubdivisionId(e.target.value);
                     setAssignTeamId('');
                   }}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold outline-none focus:border-command-600"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold outline-none focus:border-command-600 disabled:bg-slate-100"
                 >
                   <option value="">Select target subdivision...</option>
                   {subdivisions.map((s) => (
@@ -1063,7 +1582,7 @@ export function ComplaintTriagePage() {
                 <select
                   value={assignTeamId}
                   onChange={(e) => setAssignTeamId(e.target.value)}
-                  disabled={!assignSubdivisionId}
+                  disabled={!canAssignOrReassign || !assignSubdivisionId}
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold outline-none focus:border-command-600 disabled:bg-slate-100"
                 >
                   <option value="">
@@ -1086,38 +1605,187 @@ export function ComplaintTriagePage() {
                 </label>
                 <input
                   type="datetime-local"
+                  disabled={!canAssignOrReassign}
                   value={assignDeadline}
                   onChange={(e) => setAssignDeadline(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none focus:border-command-600"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none focus:border-command-600 disabled:bg-slate-100"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Dispatch / Reassignment Notes
+                  {isActiveReassignState ? 'Reassignment Reason' : 'Dispatch Notes'}
                 </label>
                 <input
                   type="text"
+                  disabled={!canAssignOrReassign}
                   value={assignReason}
                   onChange={(e) => setAssignReason(e.target.value)}
-                  placeholder="e.g. Fast-track emergency dispatch to water repair crew"
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs outline-none focus:border-command-600"
+                  placeholder={
+                    isActiveReassignState
+                      ? 'e.g. Escalated to specialized crew / extended SLA for parts'
+                      : 'e.g. Fast-track dispatch to local water repair crew'
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs outline-none focus:border-command-600 disabled:bg-slate-100"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={assigning || !assignSubdivisionId}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-command-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-command-700 disabled:opacity-60"
+                disabled={assigning || !assignSubdivisionId || !canAssignOrReassign}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-command-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-command-700 disabled:opacity-50"
               >
                 {assigning ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Users className="h-4 w-4" />
                 )}
-                {assigning ? 'Assigning...' : 'Assign Office & Update SLA'}
+                {assigning
+                  ? isActiveReassignState
+                    ? 'Updating Assignment...'
+                    : 'Assigning...'
+                  : isActiveReassignState
+                    ? 'Reassign Office / Update SLA'
+                    : 'Assign Office & Set SLA'}
               </button>
             </form>
+          </section>
+
+          {/* Send Official Update / Request Info Box (Main Office -> Citizen) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <MessageSquarePlus className="h-4 w-4 text-command-600" />
+              Send Official Update / Request Info
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Post a progress update or request additional details. Citizen-visible notes appear
+              directly on the citizen&apos;s complaint page.
+            </p>
+
+            <form onSubmit={handleSendOfficialMessage} className="mt-3.5 space-y-3">
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
+                {(
+                  [
+                    { id: 'OFFICIAL_UPDATE', label: 'Official Update' },
+                    { id: 'INFO_REQUEST', label: 'Request Info' },
+                    { id: 'INTERNAL_NOTE', label: 'Internal Note' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setMsgType(opt.id);
+                      if (opt.id === 'INTERNAL_NOTE') setMsgVisibleToCitizen(false);
+                      else setMsgVisibleToCitizen(true);
+                    }}
+                    className={`rounded-lg px-2 py-1.5 transition ${
+                      msgType === opt.id
+                        ? 'bg-white text-command-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                required
+                minLength={2}
+                value={msgBody}
+                onChange={(e) => setMsgBody(e.target.value)}
+                placeholder={
+                  msgType === 'INFO_REQUEST'
+                    ? 'Ask the citizen for clarification (e.g. door number, preferred inspection time, or reference slip)...'
+                    : msgType === 'INTERNAL_NOTE'
+                      ? 'Record an internal coordination note for municipal officers only...'
+                      : 'Share an official municipal status update with the citizen...'
+                }
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-command-600"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={msgType === 'INTERNAL_NOTE' ? false : msgVisibleToCitizen}
+                    disabled={msgType === 'INTERNAL_NOTE'}
+                    onChange={(e) => setMsgVisibleToCitizen(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-command-600"
+                  />
+                  {msgType === 'INTERNAL_NOTE' || !msgVisibleToCitizen ? (
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <EyeOff className="h-3 w-3" /> Officers only
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-emerald-700">
+                      <Eye className="h-3 w-3" /> Visible to citizen
+                    </span>
+                  )}
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={sendingMsg || msgBody.trim().length < 2}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {sendingMsg ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" />
+                  )}
+                  Send Message
+                </button>
+              </div>
+            </form>
+
+            {messages.length > 0 && (
+              <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                  Message Log ({messages.length})
+                </div>
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`rounded-xl border p-3 text-xs ${
+                      m.message_type === 'INFO_REQUEST'
+                        ? 'border-amber-200 bg-amber-50/60'
+                        : m.visible_to_citizen
+                          ? 'border-indigo-200 bg-indigo-50/40'
+                          : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="font-bold text-slate-800">
+                        {m.message_type === 'INFO_REQUEST'
+                          ? 'Information Requested'
+                          : m.message_type === 'INTERNAL_NOTE'
+                            ? 'Internal Note'
+                            : 'Official Update'}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          m.visible_to_citizen
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {m.visible_to_citizen ? 'Citizen Visible' : 'Officers Only'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-slate-700">{m.body}</p>
+                    <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+                      <span>
+                        {m.sender_name || 'Officer'} ({m.sender_role})
+                      </span>
+                      <span>{formatDateTime(m.created_at)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Citizen & Location Metadata */}
@@ -1201,27 +1869,105 @@ export function ComplaintTriagePage() {
               <p className="mt-2 text-xs text-slate-500">No formal assignments logged yet.</p>
             ) : (
               <div className="mt-3 space-y-3">
-                {detail.assignment_history.map((ah) => (
-                  <div
-                    key={ah.id}
-                    className="rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-xs"
-                  >
-                    <div className="font-bold text-slate-900">
-                      {ah.subdivision_name || 'Subdivision'}
-                      {ah.local_team_name ? ` → ${ah.local_team_name}` : ''}
+                {detail.assignment_history.map((ah) => {
+                  const isReassigned = ah.action_type === 'REASSIGNED';
+                  return (
+                    <div
+                      key={ah.id}
+                      className="rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-slate-900">
+                          {ah.subdivision_name || 'Subdivision'}
+                          {ah.local_team_name ? ` → ${ah.local_team_name}` : ''}
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            isReassigned
+                              ? 'bg-indigo-100 text-indigo-900'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}
+                        >
+                          {isReassigned ? 'Reassigned' : 'Assigned'}
+                        </span>
+                      </div>
+                      {ah.reason && <p className="mt-1 text-slate-600">{ah.reason}</p>}
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <span>By {ah.assigned_by_name || 'Officer'}</span>
+                        <span>{formatDateTime(ah.created_at)}</span>
+                      </div>
                     </div>
-                    {ah.reason && <p className="mt-1 text-slate-600">{ah.reason}</p>}
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                      <span>By {ah.assigned_by_name || 'Officer'}</span>
-                      <span>{formatDateTime(ah.created_at)}</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
         </div>
       </div>
+
+      {/* Inline Media Preview Lightbox Modal */}
+      {lightboxMedia && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          onClick={() => setLightboxMedia(null)}
+        >
+          <div
+            className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-700 bg-slate-900 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-3.5 text-white">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="rounded-md bg-command-600 px-2 py-0.5 text-[10px] font-extrabold uppercase">
+                  {lightboxMedia.media_stage.replace(/_/g, ' ')}
+                </span>
+                <span className="truncate text-xs font-bold">
+                  {lightboxMedia.file_name || lightboxMedia.object_key}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={lightboxMedia.preview_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  Open Original <ExternalLink className="h-3 w-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxMedia(null)}
+                  className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  aria-label="Close media preview"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-black p-4">
+              {lightboxMedia.mime_type?.startsWith('video/') ? (
+                <video
+                  src={lightboxMedia.preview_url}
+                  controls
+                  autoPlay
+                  className="max-h-[72vh] max-w-full rounded-xl"
+                />
+              ) : (
+                <img
+                  src={lightboxMedia.preview_url}
+                  alt={lightboxMedia.file_name || 'Evidence preview'}
+                  className="max-h-[72vh] max-w-full rounded-xl object-contain"
+                />
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-800 px-5 py-2.5 text-[11px] text-slate-400">
+              <span>Uploaded by {lightboxMedia.uploaded_by_name || 'User'}</span>
+              <span>{formatDateTime(lightboxMedia.created_at)}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

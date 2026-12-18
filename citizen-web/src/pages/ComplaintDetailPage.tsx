@@ -8,9 +8,11 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  ImageOff,
   Layers,
   Loader2,
   MapPin,
+  MessageSquare,
   Paperclip,
   RotateCcw,
   Star,
@@ -21,7 +23,69 @@ import { PriorityBadge, SlaCountdown, StatusBadge, formatDateTime } from '../com
 import { WardMapPicker } from '../components/WardMapPicker';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../lib/api';
-import type { ComplaintDetail } from '../types/api';
+import type { ComplaintDetail, ComplaintMediaItem } from '../types/api';
+
+function CitizenMediaCard({
+  media,
+  openLabel,
+  unavailableLabel,
+}: {
+  media: ComplaintMediaItem;
+  openLabel: string;
+  unavailableLabel: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  const isImage = Boolean(media.mime_type?.startsWith('image/'));
+  const isVideo = Boolean(media.mime_type?.startsWith('video/'));
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+      {isImage ? (
+        broken ? (
+          <div className="flex h-44 flex-col items-center justify-center gap-1.5 bg-slate-100 px-3 text-center text-slate-500">
+            <ImageOff className="h-7 w-7 text-slate-400" />
+            <span className="text-xs font-semibold text-slate-600">{unavailableLabel}</span>
+          </div>
+        ) : (
+          <a href={media.preview_url} target="_blank" rel="noreferrer" className="block">
+            <img
+              src={media.preview_url}
+              alt={media.file_name || 'Evidence'}
+              onError={() => setBroken(true)}
+              className="h-44 w-full object-cover transition hover:opacity-95"
+            />
+          </a>
+        )
+      ) : isVideo ? (
+        <video src={media.preview_url} controls className="h-44 w-full bg-black" />
+      ) : (
+        <div className="flex h-32 items-center justify-center bg-indigo-50 text-indigo-700">
+          <FileText className="h-10 w-10" />
+        </div>
+      )}
+      <div className="p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="rounded bg-civic-100 px-2 py-0.5 text-[10px] font-extrabold text-civic-800">
+            {media.media_stage.replace(/_/g, ' ')}
+          </span>
+          <a
+            href={media.preview_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-civic-600 hover:underline"
+          >
+            {openLabel}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+        <div className="mt-1.5 truncate text-xs font-bold text-slate-800">
+          {media.file_name || media.object_key}
+        </div>
+        <div className="mt-0.5 text-[11px] text-slate-500">{formatDateTime(media.created_at)}</div>
+      </div>
+    </div>
+  );
+}
 
 export function ComplaintDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -134,7 +198,7 @@ export function ComplaintDetailPage() {
                 isEmergency={detail.is_emergency}
               />
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                {t('channelWord')} {detail.channel}
+                {t('channelWord')} {t('webPortalChannel')}
               </span>
             </div>
 
@@ -250,8 +314,54 @@ export function ComplaintDetailPage() {
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        {/* Left Column: Timeline & Media */}
+        {/* Left Column: Official Updates, Timeline & Media */}
         <div className="space-y-6 lg:col-span-2">
+          {/* Official Updates & Information Requests from Municipal Office */}
+          {detail.messages && detail.messages.length > 0 && (
+            <section className="rounded-2xl border border-civic-200 bg-civic-50/40 p-6 shadow-sm">
+              <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                <MessageSquare className="h-4 w-4 text-civic-600" />
+                {t('officialUpdatesTitle')} ({detail.messages.length})
+              </h2>
+              <div className="mt-4 space-y-3">
+                {detail.messages.map((msg) => {
+                  const isInfoReq = msg.message_type === 'INFO_REQUEST';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`rounded-xl border p-4 text-sm ${
+                        isInfoReq
+                          ? 'border-amber-300 bg-amber-50'
+                          : 'border-civic-200 bg-white'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                            isInfoReq
+                              ? 'bg-amber-200 text-amber-950'
+                              : 'bg-civic-100 text-civic-900'
+                          }`}
+                        >
+                          {isInfoReq ? t('infoRequestBadge') : t('officialUpdateBadge')}
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {formatDateTime(msg.created_at)}
+                        </span>
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
+                        {msg.body}
+                      </p>
+                      <div className="mt-2 text-[11px] font-semibold text-slate-500">
+                        {msg.sender_name || 'Municipal Officer'}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Step-by-step Status History Timeline */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
@@ -299,54 +409,14 @@ export function ComplaintDetailPage() {
               <p className="mt-3 text-xs text-slate-500">{t('noMediaYet')}</p>
             ) : (
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {detail.media.map((m) => {
-                  const isImage = m.mime_type?.startsWith('image/');
-                  const isVideo = m.mime_type?.startsWith('video/');
-                  return (
-                    <div
-                      key={m.id}
-                      className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
-                    >
-                      {isImage ? (
-                        <a href={m.preview_url} target="_blank" rel="noreferrer" className="block">
-                          <img
-                            src={m.preview_url}
-                            alt={m.file_name || 'Evidence'}
-                            className="h-44 w-full object-cover transition hover:opacity-95"
-                          />
-                        </a>
-                      ) : isVideo ? (
-                        <video src={m.preview_url} controls className="h-44 w-full bg-black" />
-                      ) : (
-                        <div className="flex h-32 items-center justify-center bg-indigo-50 text-indigo-700">
-                          <FileText className="h-10 w-10" />
-                        </div>
-                      )}
-                      <div className="p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded bg-civic-100 px-2 py-0.5 text-[10px] font-extrabold text-civic-800">
-                            {m.media_stage}
-                          </span>
-                          <a
-                            href={m.preview_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-civic-600 hover:underline"
-                          >
-                            {t('openLink')}
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                        <div className="mt-1.5 truncate text-xs font-bold text-slate-800">
-                          {m.file_name || m.object_key}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          {formatDateTime(m.created_at)}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {detail.media.map((m) => (
+                  <CitizenMediaCard
+                    key={m.id}
+                    media={m}
+                    openLabel={t('openLink')}
+                    unavailableLabel={t('mediaPreviewUnavailable')}
+                  />
+                ))}
               </div>
             )}
           </section>

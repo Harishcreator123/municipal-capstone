@@ -151,6 +151,67 @@ export interface EmergencyContactsResponse {
   resolved_subdivision_name: string | null;
 }
 
+export interface ChecklistQuestion {
+  id?: string;
+  key?: string;
+  label: string;
+  label_ta?: string | null;
+  type?: 'boolean' | 'select' | 'number' | 'text';
+  required?: boolean;
+  options?: string[];
+  isEmergencyTrigger?: boolean;
+  emergency_trigger?: boolean;
+}
+
+export interface ComplaintMessage {
+  id: string;
+  complaint_id: string;
+  sender_id: string | null;
+  sender_name: string | null;
+  sender_role: RoleName;
+  message_type: 'OFFICIAL_UPDATE' | 'INFO_REQUEST' | 'INTERNAL_NOTE';
+  body: string;
+  visible_to_citizen: boolean;
+  created_at: string;
+}
+
+export interface NearbyDuplicateCandidate {
+  complaint_id: string;
+  ticket_no: string;
+  title: string;
+  status: string;
+  priority_band: PriorityBand;
+  priority_score: number;
+  subcategory_id: number | null;
+  subcategory_name: string | null;
+  subcategory_match: boolean;
+  landmark: string | null;
+  created_at: string | null;
+  distance_meters: number | null;
+  similarity_score: number;
+  score_breakdown: {
+    distance_meters?: number | null;
+    radius_meters?: number;
+    spatial_score?: number | null;
+    text_score?: number;
+    token_jaccard?: number;
+    sequence_ratio?: number;
+    subcategory_match?: boolean;
+    combined_score?: number;
+  };
+  existing_link_id: string | null;
+  existing_link_status: string | null;
+}
+
+export interface NearbyDuplicatesResponse {
+  complaint_id: string;
+  ticket_no: string;
+  radius_meters: number;
+  window_days: number;
+  has_gps: boolean;
+  candidates: NearbyDuplicateCandidate[];
+}
+
 export interface ComplaintSummary {
   id: string;
   ticket_no: string;
@@ -159,6 +220,7 @@ export interface ComplaintSummary {
   category_code: string;
   category_name?: string;
   subcategory_id: number | null;
+  subcategory_code?: string | null;
   subcategory_name?: string | null;
   title: string;
   description: string;
@@ -231,6 +293,7 @@ export interface AssignmentHistoryItem {
   local_team_id: number | null;
   local_team_name: string | null;
   approved_deadline_at: string | null;
+  action_type?: 'ASSIGNED' | 'REASSIGNED';
   reason: string | null;
   created_at: string;
 }
@@ -298,12 +361,14 @@ export interface ComplaintDetail extends ComplaintSummary {
   department_code?: string | null;
   citizen_email?: string | null;
   citizen_phone?: string | null;
+  checklist_schema?: ChecklistQuestion[];
   media: ComplaintMediaItem[];
   status_history: StatusHistoryItem[];
   assignment_history: AssignmentHistoryItem[];
   complaint_links: ComplaintLinkDetail[];
   verification_reports: VerificationReportItem[];
   citizen_feedback: CitizenFeedbackItem[];
+  messages?: ComplaintMessage[];
   allowed_transitions: AllowedTransition[];
 }
 
@@ -315,6 +380,7 @@ export interface DashboardAnalytics {
   closed: number;
   pending_verification: number;
   duplicate_linked: number;
+  pending_emergency_approvals?: number;
   sla_compliance_pct: number;
   avg_citizen_rating: number | null;
   feedback_count: number;
@@ -334,11 +400,15 @@ export interface DashboardAnalytics {
     subdivision_id: number;
     subdivision_code: string;
     subdivision_name: string;
+    zone_name?: string | null;
     department_name: string;
     total_count: number;
     open_count: number;
     urgent_count: number;
     overdue_count: number;
+    closed_count?: number;
+    avg_resolution_hours?: number | null;
+    sla_compliance_pct?: number;
   }>;
 }
 

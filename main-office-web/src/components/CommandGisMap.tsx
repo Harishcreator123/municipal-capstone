@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
+import { getStatusLabel } from './Badges';
 import type { ComplaintSummary, Ward } from '../types/api';
 
 interface CommandGisMapProps {
@@ -66,11 +67,12 @@ export function CommandGisMap({
   const onSelectRef = useRef(onSelectComplaint);
   onSelectRef.current = onSelectComplaint;
 
-  // Initialize Leaflet map
+  // Initialize Leaflet map and attach ResizeObserver to prevent grey/clipped tiles on layout toggle
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
 
-    const map = L.map(containerRef.current, {
+    const map = L.map(el, {
       center: [13.025, 80.245],
       zoom: 12,
       scrollWheelZoom: true,
@@ -85,7 +87,24 @@ export function CommandGisMap({
     markersLayerRef.current = L.featureGroup().addTo(map);
     mapRef.current = map;
 
+    let rafId = window.requestAnimationFrame(() => {
+      map.invalidateSize({ animate: false });
+    });
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        window.cancelAnimationFrame(rafId);
+        rafId = window.requestAnimationFrame(() => {
+          mapRef.current?.invalidateSize({ animate: false });
+        });
+      });
+      resizeObserver.observe(el);
+    }
+
     return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
       wardsLayerRef.current = null;
@@ -118,6 +137,12 @@ export function CommandGisMap({
             `Ward ${ward.ward_number}: ${ward.name} (${ward.municipality_code})`,
             { sticky: true, className: 'command-ward-tooltip' }
           );
+          layer.bindPopup(
+            `<div style="font-family:'Plus Jakarta Sans',Inter,sans-serif;font-size:12px;">
+              <div style="font-weight:800;color:#312e81;">Ward ${ward.ward_number} — ${escapeHtml(ward.name)}</div>
+              <div style="color:#475569;margin-top:2px;">${escapeHtml(ward.municipality_name)} • ${escapeHtml(ward.zone_name)}</div>
+            </div>`
+          );
           layer.on('mouseover', () => (layer as L.Path).setStyle({ fillOpacity: 0.22, weight: 2.5 }));
           layer.on('mouseout', () => (layer as L.Path).setStyle({ fillOpacity: 0.1, weight: 2 }));
         },
@@ -145,7 +170,7 @@ export function CommandGisMap({
             ${escapeHtml(c.title)}
           </div>
           <div style="font-size:11px;color:#475569;margin-bottom:8px;">
-            Status: <strong>${escapeHtml(c.status)}</strong><br/>
+            Status: <strong>${escapeHtml(getStatusLabel(c.status))}</strong><br/>
             ${c.ward_number ? `Ward ${c.ward_number} (${escapeHtml(c.ward_name || '')})` : escapeHtml(c.municipality_name || 'Unrouted')}
           </div>
           <a href="/complaints/${encodeURIComponent(c.id)}" data-open-complaint="${escapeHtml(c.id)}"
@@ -164,6 +189,8 @@ export function CommandGisMap({
       marker.bindPopup(popupEl);
       marker.addTo(markersGroup);
     });
+
+    map.invalidateSize({ animate: false });
 
     const combined = L.featureGroup([wardsGroup, markersGroup]);
     if (markersGroup.getLayers().length > 0) {
@@ -186,7 +213,7 @@ export function CommandGisMap({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3.5">
           <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
             <span className="h-3 w-3 rounded-full bg-red-600 ring-2 ring-red-200" />
             URGENT (≥ 75)
@@ -201,12 +228,12 @@ export function CommandGisMap({
           </span>
           <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-700">
             <span className="h-3 w-3 rounded border border-dashed border-indigo-600 bg-indigo-100" />
-            Ward Polygons ({wards.length})
+            Ward Boundaries ({wards.length} — click polygon for details)
           </span>
         </div>
         <div className="font-semibold text-slate-500">
-          Showing <span className="text-slate-900">{geocodedCount}</span> of{' '}
-          <span className="text-slate-900">{complaints.length}</span> complaints with GPS
+          <span className="text-slate-900">{geocodedCount}</span> of{' '}
+          <span className="text-slate-900">{complaints.length}</span> pinned
         </div>
       </div>
 

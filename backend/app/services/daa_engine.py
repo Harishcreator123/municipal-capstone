@@ -693,16 +693,29 @@ def calculate_priority(
             checklist_factors.append(flag)
 
     keyword_score = min(len(matched_primary) * 5.0 + len(matched_secondary) * 3.0, 15.0)
-    safe_dups = max(0, int(duplicate_count))
-    duplicate_boost = min(safe_dups * 5.0, 15.0)
-
-    raw_score = (
+    score_without_dups = (
         base_score
         + emergency_trigger_score
         + proximity_bonus
         + keyword_score
-        + duplicate_boost
     )
+
+    safe_dups = max(0, int(duplicate_count))
+    raw_duplicate_boost = min(safe_dups * 4.0, 10.0)
+    is_inherently_urgent = bool(
+        is_sos_mode
+        or is_fire_service
+        or effective_severity >= 5
+        or is_emergency
+        or score_without_dups >= 75.0
+    )
+    if is_inherently_urgent:
+        duplicate_boost = raw_duplicate_boost
+    else:
+        # Cap duplicate boost so duplicate count alone never pushes a routine ticket into URGENT (>= 75)
+        duplicate_boost = min(raw_duplicate_boost, max(0.0, 74.0 - score_without_dups))
+
+    raw_score = score_without_dups + duplicate_boost
 
     # 4. Auto-escalation to CRITICAL FAST-TRACK (URGENT)
     emergency_override = False
@@ -724,7 +737,7 @@ def calculate_priority(
         fast_track_tier = "CRITICAL FAST-TRACK"
         emergency_reason = "Critical Severity 5/5 subcategory auto-escalated to CRITICAL FAST-TRACK"
         raw_score = max(raw_score, 90.0)
-    elif raw_score >= 85.0:
+    elif score_without_dups >= 85.0:
         emergency_override = True
         fast_track_tier = "CRITICAL FAST-TRACK"
         emergency_reason = "Composite priority score >= 85 auto-escalated to CRITICAL FAST-TRACK"
@@ -982,3 +995,173 @@ def find_duplicate_candidates(
 
     matches.sort(key=lambda item: item["similarity_score"], reverse=True)
     return matches
+
+
+def scan_nearby_duplicates_for_complaint(
+    db: Session,
+    *,
+    complaint_id: UUID | str,
+    municipality_id: int | None,
+    category_code: str,
+    subcategory_id: int | None,
+    latitude: float | None,
+    longitude: float | None,
+    title: str,
+    description: str,
+    radius_meters: float = 100.0,
+    window_days: int = 14,
+) -> list[dict[str, Any]]:
+    """Read-only PostGIS duplicate scan for officer review (never auto-merges).
+
+    Filters strictly to:
+      - same municipality (when municipality_id is known),
+      - open statuses only (excludes CLOSED, CANCELLED, DUPLICATE_LINKED),
+      - within `radius_meters` (default 100 m) using PostGIS ST_DWithin when GPS exists,
+      - matching category_code (scoring an explicit bonus when subcategory_id matches),
+      - within `window_days`.
+    """
+    complaint_uuid = UUID(str(complaint_id))
+    normalized_cat = category_code.strip().upper()
+    safe_radius = max(10.0, float(radius_meters))
+    safe_window = max(1, int(window_days))
+    has_coords = latitude is not None and longitude is not None
+
+    conditions = [
+        "c.id <> :complaint_id",
+        "c.category_code = :category_code",
+        "c.status NOT IN ('CLOSED', 'CANCELLED', 'DUPLICATE_LINKED')",
+        "c.created_at >= now() - make_interval(days => :window_days)",
+    ]
+    params: dict[str, Any] = {
+        "complaint_id": complaint_uuid,
+        "category_code": normalized_cat,
+        "window_days": safe_window,
+    }
+
+    if municipality_id is not None:
+        conditions.append("c.municipality_id = :municipality_id")
+        params["municipality_id"] = municipality_id
+
+    if has_coords:
+        conditions.append("c.location_point IS NOT NULL")
+        conditions.append(
+            "ST_DWithin("
+            "c.location_point::geography, "
+            "ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, "
+            ":radius_meters"
+            ")"
+        )
+        params["lat"] = latitude
+        params["lon"] = longitude
+        params["radius_meters"] = safe_radius
+        distance_expr = (
+            "ST_Distance("
+            "c.location_point::geography, "
+            "ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography"
+            ") AS distance_meters"
+        )
+        order_by = "distance_meters ASC, c.created_at DESC"
+    else:
+        distance_expr = "NULL::double precision AS distance_meters"
+        order_by = "c.created_at DESC"
+
+    where_clause = " AND ".join(conditions)
+    rows = (
+        db.execute(
+            text(
+                f"""
+                SELECT
+                    c.id,
+                    c.ticket_no,
+                    c.title,
+                    c.description,
+                    c.status,
+                    c.priority_band,
+                    c.priority_score,
+                    c.subcategory_id,
+                    sc.name AS subcategory_name,
+                    c.landmark,
+                    c.created_at,
+                    {distance_expr},
+                    existing_link.id AS existing_link_id,
+                    existing_link.status AS existing_link_status
+                FROM complaints c
+                LEFT JOIN subcategories sc ON sc.id = c.subcategory_id
+                LEFT JOIN complaint_links existing_link
+                    ON (
+                        (existing_link.primary_complaint_id = :complaint_id AND existing_link.linked_complaint_id = c.id)
+                        OR (existing_link.primary_complaint_id = c.id AND existing_link.linked_complaint_id = :complaint_id)
+                    )
+                WHERE {where_clause}
+                ORDER BY {order_by}
+                LIMIT 20
+                """
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+
+    candidates: list[dict[str, Any]] = []
+    for cand in rows:
+        if cand["existing_link_status"] in ("CONFIRMED", "DISMISSED"):
+            continue
+        text_score, token_jaccard, seq_ratio = _compute_text_similarity(
+            title,
+            description,
+            cand["title"],
+            cand["description"],
+        )
+        subcat_match = bool(
+            subcategory_id is not None
+            and cand["subcategory_id"] is not None
+            and int(cand["subcategory_id"]) == int(subcategory_id)
+        )
+        dist = cand["distance_meters"]
+        if dist is not None and safe_radius > 0:
+            spatial_score = max(0.0, 1.0 - (float(dist) / float(safe_radius)))
+            combined = 0.45 * spatial_score + 0.45 * text_score + (0.10 if subcat_match else 0.0)
+        else:
+            spatial_score = None
+            combined = 0.85 * text_score + (0.15 if subcat_match else 0.0)
+        combined_score = round(min(1.0, max(0.0, combined)), 3)
+
+        candidates.append(
+            {
+                "complaint_id": str(cand["id"]),
+                "ticket_no": cand["ticket_no"],
+                "title": cand["title"],
+                "status": cand["status"],
+                "priority_band": cand["priority_band"],
+                "priority_score": float(cand["priority_score"] or 0.0),
+                "subcategory_id": cand["subcategory_id"],
+                "subcategory_name": cand["subcategory_name"],
+                "subcategory_match": subcat_match,
+                "landmark": cand["landmark"],
+                "created_at": cand["created_at"].isoformat() if cand["created_at"] else None,
+                "distance_meters": round(float(dist), 1) if dist is not None else None,
+                "similarity_score": combined_score,
+                "score_breakdown": {
+                    "distance_meters": round(float(dist), 2) if dist is not None else None,
+                    "radius_meters": safe_radius,
+                    "spatial_score": round(spatial_score, 4) if spatial_score is not None else None,
+                    "text_score": text_score,
+                    "token_jaccard": token_jaccard,
+                    "sequence_ratio": seq_ratio,
+                    "subcategory_match": subcat_match,
+                    "combined_score": combined_score,
+                },
+                "existing_link_id": str(cand["existing_link_id"]) if cand["existing_link_id"] else None,
+                "existing_link_status": cand["existing_link_status"],
+            }
+        )
+
+    candidates.sort(
+        key=lambda item: (
+            item["similarity_score"],
+            -(item["distance_meters"] if item["distance_meters"] is not None else 99999.0),
+        ),
+        reverse=True,
+    )
+    return candidates

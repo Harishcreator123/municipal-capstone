@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import hmac
 import mimetypes
 import re
 import secrets
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -405,6 +407,14 @@ async def upload_voice_ticket_evidence(
 
     if settings.use_supabase_storage:
         preview_url = await _upload_to_supabase(bucket, object_key, content, mime_type)
+    elif settings.environment == "production":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Persistent cloud media storage is not configured for production. "
+                "Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_STORAGE_BUCKET."
+            ),
+        )
     else:
         preview_url = _save_to_local_disk(request, object_key, content)
 
@@ -647,6 +657,7 @@ def get_dashboard_analytics(
                     s.id AS subdivision_id,
                     s.code AS subdivision_code,
                     s.name AS subdivision_name,
+                    z.name AS zone_name,
                     d.name AS department_name,
                     COUNT(c.id) AS total_count,
                     COUNT(c.id) FILTER (
@@ -660,12 +671,22 @@ def get_dashboard_analytics(
                         WHERE c.status NOT IN ('CLOSED', 'CANCELLED', 'DUPLICATE_LINKED')
                           AND c.deadline_at IS NOT NULL
                           AND c.deadline_at < now()
-                    ) AS overdue_count
+                    ) AS overdue_count,
+                    COUNT(c.id) FILTER (WHERE c.status = 'CLOSED') AS closed_count,
+                    ROUND(
+                        AVG(
+                            EXTRACT(EPOCH FROM (c.updated_at - c.created_at)) / 3600.0
+                        ) FILTER (
+                            WHERE c.status IN ('VERIFIED', 'AWAITING_CITIZEN_CONFIRMATION', 'CLOSED')
+                        )::numeric,
+                        1
+                    ) AS avg_resolution_hours
                 FROM subdivisions s
                 JOIN departments d ON d.id = s.department_id
+                LEFT JOIN zones z ON z.id = s.zone_id
                 LEFT JOIN complaints c ON c.subdivision_id = s.id
                 WHERE {sub_where}
-                GROUP BY s.id, s.code, s.name, d.name
+                GROUP BY s.id, s.code, s.name, z.name, d.name
                 HAVING COUNT(c.id) > 0
                 ORDER BY open_count DESC, urgent_count DESC, s.id ASC
                 """
@@ -675,6 +696,36 @@ def get_dashboard_analytics(
         .mappings()
         .all()
     )
+
+    # Pending subdivision emergency duty contact approvals for dashboard badge
+    ec_conditions = ["approval_status = 'PENDING_APPROVAL'"]
+    ec_params: dict[str, Any] = {}
+    if current_user.role == "MAIN_OFFICE" and current_user.municipality_id is not None:
+        ec_conditions.append("(municipality_id = :muni_id OR municipality_id IS NULL)")
+        ec_params["muni_id"] = current_user.municipality_id
+    elif municipality_id is not None:
+        ec_conditions.append("(municipality_id = :muni_id OR municipality_id IS NULL)")
+        ec_params["muni_id"] = municipality_id
+
+    pending_emergency_approvals = 0
+    try:
+        ec_row = (
+            db.execute(
+                text(
+                    f"""
+                    SELECT COUNT(*) AS cnt
+                    FROM emergency_contacts
+                    WHERE {' AND '.join(ec_conditions)}
+                    """
+                ),
+                ec_params,
+            )
+            .mappings()
+            .one()
+        )
+        pending_emergency_approvals = int(ec_row["cnt"] or 0)
+    except Exception:
+        pending_emergency_approvals = 0
 
     rating_row = (
         db.execute(
@@ -701,6 +752,33 @@ def get_dashboard_analytics(
         else 100.0
     )
 
+    subdivision_workload_out = []
+    for r in workload_rows:
+        s_total = int(r["total_count"])
+        s_open = int(r["open_count"])
+        s_overdue = int(r["overdue_count"])
+        s_sla = round(((s_total - s_overdue) / s_total) * 100.0, 1) if s_total > 0 else 100.0
+        subdivision_workload_out.append(
+            {
+                "subdivision_id": r["subdivision_id"],
+                "subdivision_code": r["subdivision_code"],
+                "subdivision_name": r["subdivision_name"],
+                "zone_name": r["zone_name"],
+                "department_name": r["department_name"],
+                "total_count": s_total,
+                "open_count": s_open,
+                "urgent_count": int(r["urgent_count"]),
+                "overdue_count": s_overdue,
+                "closed_count": int(r["closed_count"]),
+                "avg_resolution_hours": (
+                    float(r["avg_resolution_hours"])
+                    if r["avg_resolution_hours"] is not None
+                    else None
+                ),
+                "sla_compliance_pct": s_sla,
+            }
+        )
+
     return {
         "total": total_count,
         "open": open_count,
@@ -709,6 +787,7 @@ def get_dashboard_analytics(
         "closed": int(kpi_row["closed"]),
         "pending_verification": int(kpi_row["pending_verification"]),
         "duplicate_linked": int(kpi_row["duplicate_linked"]),
+        "pending_emergency_approvals": pending_emergency_approvals,
         "sla_compliance_pct": sla_compliance_pct,
         "avg_citizen_rating": (
             float(rating_row["avg_rating"]) if rating_row["avg_rating"] is not None else None
@@ -729,35 +808,22 @@ def get_dashboard_analytics(
             {"status": r["status"], "count": int(r["count"])}
             for r in by_status_rows
         ],
-        "subdivision_workload": [
-            {
-                "subdivision_id": r["subdivision_id"],
-                "subdivision_code": r["subdivision_code"],
-                "subdivision_name": r["subdivision_name"],
-                "department_name": r["department_name"],
-                "total_count": int(r["total_count"]),
-                "open_count": int(r["open_count"]),
-                "urgent_count": int(r["urgent_count"]),
-                "overdue_count": int(r["overdue_count"]),
-            }
-            for r in workload_rows
-        ],
+        "subdivision_workload": subdivision_workload_out,
     }
 
 
 # ============================================================================
-# 3. SLA Breach Detection & Escalation Audit Logging
+# 3. SLA Breach Detection & Escalation Audit Logging (+ Vercel Cron Endpoint)
 # ============================================================================
 
 
-@router.post(
-    "/api/sla/check-escalations",
-    summary="Detect overdue open complaints past deadline_at and log SLA_BREACH_ALERT entries in audit_trail",
-)
-def check_sla_escalations(
-    municipality_id: int | None = Query(default=None, gt=0),
-    current_user: AuthenticatedUser = Depends(require_roles("MAIN_OFFICE", "SYSTEM_ADMIN")),
-    db: Session = Depends(get_db),
+def _run_sla_escalation_scan(
+    db: Session,
+    *,
+    actor_id: UUID | None,
+    actor_role: str,
+    municipality_id: int | None = None,
+    include_unrouted: bool = False,
 ) -> dict[str, Any]:
     conditions = [
         "c.status NOT IN ('CLOSED', 'CANCELLED', 'DUPLICATE_LINKED')",
@@ -766,11 +832,11 @@ def check_sla_escalations(
     ]
     params: dict[str, Any] = {}
 
-    if current_user.role == "MAIN_OFFICE" and current_user.municipality_id is not None:
-        conditions.append("(c.municipality_id = :muni_id OR c.municipality_id IS NULL)")
-        params["muni_id"] = current_user.municipality_id
-    elif municipality_id is not None:
-        conditions.append("c.municipality_id = :muni_id")
+    if municipality_id is not None:
+        if include_unrouted:
+            conditions.append("(c.municipality_id = :muni_id OR c.municipality_id IS NULL)")
+        else:
+            conditions.append("c.municipality_id = :muni_id")
         params["muni_id"] = municipality_id
 
     where_clause = " AND ".join(conditions)
@@ -831,8 +897,8 @@ def check_sla_escalations(
 
         log_audit(
             db=db,
-            actor_id=current_user.id,
-            actor_role=current_user.role,
+            actor_id=actor_id,
+            actor_role=actor_role,
             entity_type="complaint",
             entity_id=row["id"],
             action="SLA_BREACH_ALERT",
@@ -855,3 +921,72 @@ def check_sla_escalations(
         "alerts_logged": len(overdue_list),
         "overdue_complaints": overdue_list,
     }
+
+
+@router.post(
+    "/api/sla/check-escalations",
+    summary="Detect overdue open complaints past deadline_at and log SLA_BREACH_ALERT entries in audit_trail",
+)
+def check_sla_escalations(
+    municipality_id: int | None = Query(default=None, gt=0),
+    current_user: AuthenticatedUser = Depends(require_roles("MAIN_OFFICE", "SYSTEM_ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if current_user.role == "MAIN_OFFICE" and current_user.municipality_id is not None:
+        return _run_sla_escalation_scan(
+            db=db,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+            municipality_id=current_user.municipality_id,
+            include_unrouted=True,
+        )
+    return _run_sla_escalation_scan(
+        db=db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        municipality_id=municipality_id,
+        include_unrouted=False,
+    )
+
+
+def _verify_cron_secret(authorization: str | None, x_cron_secret: str | None) -> None:
+    expected = settings.cron_secret.strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="CRON_SECRET is not configured on the server.",
+        )
+    provided = ""
+    if x_cron_secret and x_cron_secret.strip():
+        provided = x_cron_secret.strip()
+    elif authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[7:].strip()
+
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing CRON_SECRET credential.",
+        )
+
+
+@router.get(
+    "/api/sla/cron-escalations",
+    summary="CRON_SECRET-protected once-daily SLA escalation scan endpoint for Vercel Hobby Cron",
+)
+@router.post(
+    "/api/sla/cron-escalations",
+    summary="CRON_SECRET-protected once-daily SLA escalation scan endpoint (POST alias)",
+)
+def cron_sla_escalations(
+    authorization: str | None = Header(default=None),
+    x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    _verify_cron_secret(authorization, x_cron_secret)
+    return _run_sla_escalation_scan(
+        db=db,
+        actor_id=None,
+        actor_role="SYSTEM_ADMIN",
+        municipality_id=None,
+        include_unrouted=False,
+    )

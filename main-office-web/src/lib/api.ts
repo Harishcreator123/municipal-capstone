@@ -2,12 +2,14 @@ import type {
   AuthResponse,
   Category,
   ComplaintDetail,
+  ComplaintMessage,
   ComplaintSummary,
   DashboardAnalytics,
   EmergencyContact,
   EmergencyContactsResponse,
   LocalTeam,
   Municipality,
+  NearbyDuplicatesResponse,
   SlaEscalationResponse,
   Subdivision,
   UserProfile,
@@ -15,7 +17,7 @@ import type {
 } from '../types/api';
 
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "https://municipal-capstone-api.vercel.app"
+  import.meta.env.VITE_API_URL || 'https://municipal-capstone-api.vercel.app'
 ).replace(/\/+$/, '');
 
 const TOKEN_STORAGE_KEY = 'mpmrs_main_office_token';
@@ -244,7 +246,10 @@ export const api = {
       reason?: string | null;
       expected_version?: number;
     }
-  ): Promise<{ complaint: { id: string; status: string; version: number } }> {
+  ): Promise<{
+    complaint: { id: string; status: string; version: number };
+    is_reassignment?: boolean;
+  }> {
     return apiRequest(`/api/complaints/${complaintId}/assign`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -286,6 +291,43 @@ export const api = {
     payload: { action: 'CONFIRMED' | 'DISMISSED'; reason?: string | null }
   ): Promise<{ link: unknown; linked_complaint: unknown }> {
     return apiRequest(`/api/complaints/${complaintId}/links/${linkId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  findNearbyDuplicates(
+    complaintId: string,
+    params?: { radius_m?: number; window_days?: number }
+  ): Promise<NearbyDuplicatesResponse> {
+    const sp = new URLSearchParams();
+    if (params?.radius_m) sp.set('radius_m', String(params.radius_m));
+    if (params?.window_days) sp.set('window_days', String(params.window_days));
+    const qs = sp.toString();
+    return apiRequest<NearbyDuplicatesResponse>(
+      `/api/complaints/${complaintId}/duplicates/nearby${qs ? `?${qs}` : ''}`
+    );
+  },
+
+  mergeDuplicate(
+    complaintId: string,
+    payload: { child_complaint_id: string; confirm: boolean; reason?: string | null }
+  ): Promise<{ link: unknown; linked_complaint: { id: string; ticket_no: string; status: string } }> {
+    return apiRequest(`/api/complaints/${complaintId}/duplicates/merge`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  postComplaintMessage(
+    complaintId: string,
+    payload: {
+      body: string;
+      message_type: 'OFFICIAL_UPDATE' | 'INFO_REQUEST' | 'INTERNAL_NOTE';
+      visible_to_citizen: boolean;
+    }
+  ): Promise<ComplaintMessage> {
+    return apiRequest<ComplaintMessage>(`/api/complaints/${complaintId}/messages`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

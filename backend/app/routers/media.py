@@ -192,6 +192,14 @@ async def upload_media(
             mime_type=mime_type,
         )
         provider: Literal["supabase", "local"] = "supabase"
+    elif settings.environment == "production":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Persistent cloud media storage is not configured for production. "
+                "Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_STORAGE_BUCKET."
+            ),
+        )
     else:
         preview_url = _save_to_local_disk(
             request=request,

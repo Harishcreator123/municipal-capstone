@@ -360,6 +360,11 @@ const EN = {
   incidentLocationTitle: 'Issue Location',
   noGpsRecorded: 'No GPS pin saved for this report.',
   linkedReportsTitle: 'Related / Duplicate Reports',
+  officialUpdatesTitle: 'Official Updates from Municipal Office',
+  officialUpdateBadge: 'Official Update',
+  infoRequestBadge: 'Information Requested',
+  webPortalChannel: 'Web Portal',
+  mediaPreviewUnavailable: 'Image preview unavailable',
 
   // VoiceEvidenceUploadPage
   evidenceBanner:
@@ -788,6 +793,11 @@ const TA: Record<TranslationKey, string> = {
   incidentLocationTitle: 'பிரச்சனை இடம்',
   noGpsRecorded: 'இந்தப் புகாருக்கு GPS குறிப்பு இல்லை.',
   linkedReportsTitle: 'தொடர்புடைய / நகல் புகார்கள்',
+  officialUpdatesTitle: 'மாநகராட்சி அலுவலகத்தின் அதிகாரப்பூர்வ தகவல்கள்',
+  officialUpdateBadge: 'அலுவலக தகவல்',
+  infoRequestBadge: 'கூடுதல் விவரம் கேட்கப்பட்டது',
+  webPortalChannel: 'இணைய தளம்',
+  mediaPreviewUnavailable: 'புகைப்பட முன்னோட்டம் கிடைக்கவில்லை',
 
   // VoiceEvidenceUploadPage
   evidenceBanner:

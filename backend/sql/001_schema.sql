@@ -425,7 +425,7 @@ CREATE TABLE IF NOT EXISTS status_history (
                  ),
     to_status    VARCHAR(35) NOT NULL CHECK (
                      to_status IN (
-                         'SUBMITTED','UNDER_REVIEW','ASSIGNED','ACCEPTED','IN_PROGRESS',
+                         'SUBMITTED','UNDER_REVIEW','ASSIGNED','REASSIGNED','ACCEPTED','IN_PROGRESS',
                          'BLOCKED','PENDING_VERIFICATION','RETURNED_FOR_REWORK','VERIFIED',
                          'AWAITING_CITIZEN_CONFIRMATION','CLOSED','REOPENED','CANCELLED',
                          'DUPLICATE_LINKED'
@@ -454,6 +454,9 @@ CREATE TABLE IF NOT EXISTS assignment_history (
     subdivision_id       INT REFERENCES subdivisions(id) ON DELETE SET NULL,
     local_team_id        INT REFERENCES local_teams(id) ON DELETE SET NULL,
     approved_deadline_at TIMESTAMPTZ,
+    action_type          VARCHAR(25) NOT NULL DEFAULT 'ASSIGNED' CHECK (
+                             action_type IN ('ASSIGNED','REASSIGNED')
+                         ),
     reason               TEXT,
     created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -525,3 +528,24 @@ CREATE INDEX IF NOT EXISTS idx_audit_trail_actor
 
 CREATE INDEX IF NOT EXISTS idx_audit_trail_created_at
     ON audit_trail (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS complaint_messages (
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    complaint_id       UUID NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
+    sender_id          UUID REFERENCES users(id) ON DELETE SET NULL,
+    sender_role        VARCHAR(25) NOT NULL CHECK (
+                           sender_role IN ('CITIZEN','MAIN_OFFICE','SUBDIVISION','LOCAL_TEAM','SYSTEM_ADMIN')
+                       ),
+    message_type       VARCHAR(30) NOT NULL DEFAULT 'OFFICIAL_UPDATE' CHECK (
+                           message_type IN ('OFFICIAL_UPDATE','INFO_REQUEST','INTERNAL_NOTE')
+                       ),
+    body               TEXT NOT NULL CHECK (char_length(trim(body)) > 0),
+    visible_to_citizen BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_complaint_messages_complaint_time
+    ON complaint_messages (complaint_id, created_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_complaint_messages_visible
+    ON complaint_messages (complaint_id, visible_to_citizen);

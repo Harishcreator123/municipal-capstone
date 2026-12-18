@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -12,16 +12,34 @@ import {
   Clock,
   FolderOpen,
   Loader2,
+  MoreVertical,
   PhoneCall,
   RefreshCw,
   ShieldAlert,
   Star,
 } from 'lucide-react';
-import { PriorityBadge, StatusBadge, formatDateTime } from '../components/Badges';
+import {
+  PriorityBadge,
+  StatusBadge,
+  StatusGuidePopover,
+  formatDateTime,
+  formatTimeHHMM,
+} from '../components/Badges';
 import { EmergencyContactsPanel } from '../components/EmergencyContactsPanel';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import type { DashboardAnalytics, Municipality, SlaEscalationResponse } from '../types/api';
+
+const EXPECTED_CATEGORY_FALLBACKS: Array<{ code: string; name: string }> = [
+  { code: 'A', name: 'Water Supply & Drainage' },
+  { code: 'B', name: 'Solid Waste & Sanitation' },
+  { code: 'C', name: 'Roads & Streetlights' },
+  { code: 'D', name: 'Public Health & Sanitation' },
+  { code: 'E', name: 'Parks & Public Spaces' },
+  { code: 'F', name: 'Urban Planning & Building Regulation' },
+  { code: 'G', name: 'Civic Administrative Services' },
+  { code: 'H', name: 'Fire Services & Emergency Rescue' },
+];
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -29,28 +47,49 @@ export function DashboardPage() {
   const [selectedMuniId, setSelectedMuniId] = useState<number | ''>('');
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [checkingSla, setCheckingSla] = useState(false);
   const [slaResult, setSlaResult] = useState<SlaEscalationResponse | null>(null);
   const [slaError, setSlaError] = useState<string | null>(null);
   const [contactsOpen, setContactsOpen] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const overflowRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveMuniParam =
     user?.role === 'SYSTEM_ADMIN' && selectedMuniId !== '' ? Number(selectedMuniId) : null;
 
-  const loadDashboard = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.getDashboardAnalytics(effectiveMuniParam);
-      setAnalytics(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard analytics.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadDashboard = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const data = await api.getDashboardAnalytics(effectiveMuniParam);
+        setAnalytics(data);
+        setLastCheckedAt(new Date());
+        window.dispatchEvent(
+          new CustomEvent('mpmrs:analytics-updated', {
+            detail: {
+              urgent: data.urgent,
+              pending_verification: data.pending_verification,
+            },
+          })
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load dashboard analytics.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [effectiveMuniParam]
+  );
 
   useEffect(() => {
     if (user?.role === 'SYSTEM_ADMIN') {
@@ -63,26 +102,83 @@ export function DashboardPage() {
 
   useEffect(() => {
     loadDashboard();
-  }, [selectedMuniId]);
+  }, [loadDashboard]);
 
-  const handleCheckSlaEscalations = async () => {
+  // Automatic read-only GET polling every 60 seconds while the browser tab is visible
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadDashboard({ silent: true });
+      }
+    }, 60000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadDashboard({ silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [loadDashboard]);
+
+  // Close overflow menu on outside click / Escape
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onOutside = (evt: MouseEvent) => {
+      if (overflowRef.current && !overflowRef.current.contains(evt.target as Node)) {
+        setOverflowOpen(false);
+      }
+    };
+    const onEsc = (evt: KeyboardEvent) => {
+      if (evt.key === 'Escape') setOverflowOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [overflowOpen]);
+
+  const handleRunEscalationScan = async () => {
+    setOverflowOpen(false);
     setCheckingSla(true);
     setSlaError(null);
     try {
       const resp = await api.checkSlaEscalations(effectiveMuniParam);
       setSlaResult(resp);
-      await loadDashboard();
+      await loadDashboard({ silent: true });
     } catch (err) {
-      setSlaError(err instanceof Error ? err.message : 'SLA escalation check failed.');
+      setSlaError(err instanceof Error ? err.message : 'SLA escalation scan failed.');
     } finally {
       setCheckingSla(false);
     }
   };
 
-  const maxCategoryTotal = Math.max(
-    1,
-    ...(analytics?.by_category.map((c) => c.total) || [1])
-  );
+  // Guarantee all Categories A-H render cleanly in order
+  const categoryBreakdown = (() => {
+    const byCode = new Map((analytics?.by_category || []).map((c) => [c.category_code, c]));
+    return EXPECTED_CATEGORY_FALLBACKS.map((def) => {
+      const found = byCode.get(def.code);
+      return (
+        found || {
+          category_code: def.code,
+          category_name: def.name,
+          total: 0,
+          open: 0,
+          urgent: 0,
+          overdue: 0,
+        }
+      );
+    });
+  })();
+
+  const totalComplaints = analytics?.total ?? 0;
+  const pendingApprovals = analytics?.pending_emergency_approvals ?? 0;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -93,8 +189,7 @@ export function DashboardPage() {
             Central Command Dashboard
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Real-time municipal SLA telemetry, priority triage load, and subdivision workload
-            distribution.
+            Real-time municipal SLA telemetry, priority triage load, and subdivision office health.
           </p>
         </div>
 
@@ -120,32 +215,65 @@ export function DashboardPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 shadow-sm transition hover:bg-red-100"
           >
             <PhoneCall className="h-3.5 w-3.5 text-red-600" />
-            Emergency Duty Contacts
-          </button>
-
-          <button
-            type="button"
-            onClick={loadDashboard}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCheckSlaEscalations}
-            disabled={checkingSla}
-            className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
-          >
-            {checkingSla ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ShieldAlert className="h-4 w-4" />
+            <span>Emergency Duty Contacts</span>
+            {pendingApprovals > 0 && (
+              <span className="ml-0.5 inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                {pendingApprovals} Pending
+              </span>
             )}
-            {checkingSla ? 'Scanning SLAs...' : 'Check SLA Escalations'}
           </button>
+
+          {/* Subtle Auto-Polling Timestamp + Compact Icon Refresh */}
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-medium text-slate-500 shadow-sm">
+            <span className="tabular-nums">Last checked: {formatTimeHHMM(lastCheckedAt)}</span>
+            <button
+              type="button"
+              onClick={() => loadDashboard({ silent: true })}
+              disabled={loading || refreshing}
+              title="Refresh dashboard telemetry now"
+              aria-label="Refresh dashboard"
+              className="rounded-lg p-1 text-slate-600 transition hover:bg-slate-100 hover:text-command-700 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading || refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          {/* Discreet Secondary Overflow Menu for Manual Escalation Scan */}
+          <div ref={overflowRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setOverflowOpen((prev) => !prev)}
+              disabled={checkingSla}
+              title="More dashboard actions"
+              aria-label="More actions"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+            >
+              {checkingSla ? (
+                <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
+              ) : (
+                <MoreVertical className="h-4 w-4" />
+              )}
+            </button>
+
+            {overflowOpen && (
+              <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                <button
+                  type="button"
+                  onClick={handleRunEscalationScan}
+                  disabled={checkingSla}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-rose-50 hover:text-rose-800"
+                >
+                  <ShieldAlert className="h-4 w-4 text-rose-600" />
+                  <div>
+                    <div className="font-bold">Run Escalation Scan</div>
+                    <div className="text-[10px] font-normal text-slate-500">
+                      Log SLA breach alerts for overdue tickets
+                    </div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -163,7 +291,7 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* SLA Escalation Scan Result Panel */}
+      {/* Manual SLA Escalation Scan Result Panel */}
       {slaResult && (
         <section
           className={`rounded-2xl border p-5 shadow-sm ${
@@ -181,13 +309,12 @@ export function DashboardPage() {
               )}
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900">
-                  SLA Escalation Audit Complete — {slaResult.overdue_count} Overdue Breach
+                  SLA Escalation Scan Complete — {slaResult.overdue_count} Overdue Breach
                   {slaResult.overdue_count === 1 ? '' : 'es'} Flagged
                 </h2>
                 <p className="text-xs text-slate-600">
                   Checked at {formatDateTime(slaResult.checked_at)} • {slaResult.alerts_logged}{' '}
-                  <code className="font-mono">SLA_BREACH_ALERT</code> audit entry
-                  {slaResult.alerts_logged === 1 ? '' : ' entries'} recorded.
+                  audit alert{slaResult.alerts_logged === 1 ? '' : 's'} recorded.
                 </p>
               </div>
             </div>
@@ -228,7 +355,7 @@ export function DashboardPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="rounded-lg bg-rose-100 px-2.5 py-1 font-mono text-xs font-extrabold text-rose-800">
-                      {oc.hours_overdue.toFixed(1)}h OVERDUE
+                      Overdue by {oc.hours_overdue.toFixed(1)}h
                     </span>
                     <ArrowRight className="h-4 w-4 text-rose-600" />
                   </div>
@@ -277,7 +404,7 @@ export function DashboardPage() {
                   {analytics.open}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500">
-                  {analytics.pending_verification} awaiting verify
+                  {analytics.pending_verification} awaiting office check
                 </div>
               </Link>
 
@@ -343,7 +470,7 @@ export function DashboardPage() {
               </div>
             </section>
 
-            {/* Category A-H Breakdown + Status Counts */}
+            {/* Category A-H Breakdown + Ticket Status Distribution */}
             <section className="grid gap-6 lg:grid-cols-12">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
                 <div className="flex items-center justify-between">
@@ -359,9 +486,11 @@ export function DashboardPage() {
                   </Link>
                 </div>
 
-                <div className="mt-4 space-y-3.5">
-                  {analytics.by_category.map((cat) => {
-                    const widthPct = Math.round((cat.total / maxCategoryTotal) * 100);
+                <div className="mt-4 space-y-3">
+                  {categoryBreakdown.map((cat) => {
+                    const sharePct =
+                      totalComplaints > 0 ? Math.round((cat.total / totalComplaints) * 100) : 0;
+                    const isFire = cat.category_code === 'H';
                     return (
                       <Link
                         key={cat.category_code}
@@ -370,13 +499,21 @@ export function DashboardPage() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2">
-                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-command-900 font-mono text-xs font-extrabold text-white">
+                            <span
+                              className={`inline-flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-extrabold text-white ${
+                                isFire ? 'bg-red-600' : 'bg-command-900'
+                              }`}
+                            >
                               {cat.category_code}
                             </span>
                             <span className="font-bold text-slate-900">{cat.category_name}</span>
                           </div>
-                          <div className="flex items-center gap-2 tabular-nums">
-                            <span className="font-bold text-slate-800">{cat.total} total</span>
+                          <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                            <span className="font-bold text-slate-800">
+                              {totalComplaints > 0
+                                ? `${cat.total} of ${totalComplaints} (${sharePct}%)`
+                                : '0 (0%)'}
+                            </span>
                             <span className="text-slate-300">|</span>
                             <span className="text-blue-700">{cat.open} open</span>
                             {cat.urgent > 0 && (
@@ -393,8 +530,12 @@ export function DashboardPage() {
                         </div>
                         <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-command-600 to-indigo-400 transition-all"
-                            style={{ width: `${cat.total > 0 ? Math.max(widthPct, 6) : 0}%` }}
+                            className={`h-full rounded-full transition-all ${
+                              isFire
+                                ? 'bg-gradient-to-r from-red-600 to-rose-400'
+                                : 'bg-gradient-to-r from-command-600 to-indigo-400'
+                            }`}
+                            style={{ width: `${sharePct}%` }}
                           />
                         </div>
                       </Link>
@@ -403,9 +544,12 @@ export function DashboardPage() {
                 </div>
               </div>
 
-              {/* Status Distribution */}
+              {/* Ticket Status Distribution */}
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
-                <h2 className="text-base font-bold text-slate-900">FSM Status Distribution</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-slate-900">Ticket Status Distribution</h2>
+                  <StatusGuidePopover align="right" />
+                </div>
                 <p className="mt-1 text-xs text-slate-500">
                   Click any status to filter the priority triage queue.
                 </p>
@@ -431,12 +575,12 @@ export function DashboardPage() {
               </div>
             </section>
 
-            {/* Subdivision Workload Distribution */}
+            {/* Subdivision Office Workload & SLA Health Table */}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
                   <Building2 className="h-4 w-4 text-command-600" />
-                  Subdivision Workload Distribution
+                  Subdivision Office Workload &amp; SLA Health
                 </h2>
                 <span className="text-xs font-medium text-slate-500">
                   Ranked by active open backlog
@@ -452,38 +596,66 @@ export function DashboardPage() {
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <th className="py-2.5 pr-4">Subdivision</th>
-                        <th className="py-2.5 pr-4">Department</th>
-                        <th className="py-2.5 pr-4 text-right">Open</th>
-                        <th className="py-2.5 pr-4 text-right">Urgent</th>
-                        <th className="py-2.5 pr-4 text-right">Overdue</th>
-                        <th className="py-2.5 text-right">Total</th>
+                        <th className="py-2.5 pr-4">Subdivision Name &amp; Zone</th>
+                        <th className="py-2.5 pr-4 text-right">Open Tickets</th>
+                        <th className="py-2.5 pr-4 text-right">Urgent / Overdue</th>
+                        <th className="py-2.5 pr-4 text-right">Avg Resolution Time (hrs)</th>
+                        <th className="py-2.5 text-right">SLA Compliance %</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {analytics.subdivision_workload.map((row) => (
-                        <tr key={row.subdivision_id} className="hover:bg-slate-50">
-                          <td className="py-3 pr-4">
-                            <div className="font-bold text-slate-900">{row.subdivision_name}</div>
-                            <div className="font-mono text-[10px] text-slate-400">
-                              {row.subdivision_code}
-                            </div>
-                          </td>
-                          <td className="py-3 pr-4 text-slate-600">{row.department_name}</td>
-                          <td className="py-3 pr-4 text-right font-mono font-bold text-blue-700">
-                            {row.open_count}
-                          </td>
-                          <td className="py-3 pr-4 text-right font-mono font-bold text-red-600">
-                            {row.urgent_count}
-                          </td>
-                          <td className="py-3 pr-4 text-right font-mono font-bold text-rose-700">
-                            {row.overdue_count}
-                          </td>
-                          <td className="py-3 text-right font-mono font-bold text-slate-900">
-                            {row.total_count}
-                          </td>
-                        </tr>
-                      ))}
+                      {analytics.subdivision_workload.map((row) => {
+                        const compliance =
+                          row.sla_compliance_pct ??
+                          (row.total_count > 0
+                            ? Math.round(
+                                ((row.total_count - row.overdue_count) / row.total_count) * 1000
+                              ) / 10
+                            : 100);
+                        const complianceBadgeClass =
+                          compliance >= 85
+                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                            : compliance >= 65
+                              ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200'
+                              : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200';
+                        return (
+                          <tr key={row.subdivision_id} className="hover:bg-slate-50">
+                            <td className="py-3 pr-4">
+                              <div className="font-bold text-slate-900">{row.subdivision_name}</div>
+                              <div className="mt-0.5 text-[11px] text-slate-500">
+                                {row.zone_name ? `${row.zone_name} • ` : ''}
+                                {row.department_name}
+                                <span className="ml-1.5 font-mono text-[10px] text-slate-400">
+                                  ({row.subdivision_code})
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4 text-right font-mono font-bold text-blue-700 tabular-nums">
+                              {row.open_count}
+                              <span className="ml-1 text-[10px] font-normal text-slate-400">
+                                / {row.total_count}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-4 text-right font-mono tabular-nums">
+                              <span className="font-bold text-red-600">{row.urgent_count}</span>
+                              <span className="mx-1 text-slate-300">/</span>
+                              <span className="font-bold text-rose-700">{row.overdue_count}</span>
+                            </td>
+                            <td className="py-3 pr-4 text-right font-mono font-semibold text-slate-700 tabular-nums">
+                              {row.avg_resolution_hours != null
+                                ? `${row.avg_resolution_hours.toFixed(1)}h`
+                                : '—'}
+                            </td>
+                            <td className="py-3 text-right">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-extrabold tabular-nums ${complianceBadgeClass}`}
+                              >
+                                {compliance.toFixed(1)}%
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -503,6 +675,7 @@ export function DashboardPage() {
         }
         municipalities={municipalities}
         isAdmin={user?.role === 'SYSTEM_ADMIN'}
+        onContactsChanged={() => loadDashboard({ silent: true })}
       />
     </div>
   );

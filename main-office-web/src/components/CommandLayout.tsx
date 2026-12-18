@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckSquare,
@@ -11,16 +11,67 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../lib/api';
+
+interface LiveQueueCounts {
+  urgent: number;
+  pendingVerification: number;
+}
 
 export function CommandLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [counts, setCounts] = useState<LiveQueueCounts | null>(null);
+
+  const fetchLiveCounts = useCallback(() => {
+    if (!user) return;
+    api
+      .getDashboardAnalytics(null)
+      .then((data) => {
+        setCounts({
+          urgent: data.urgent,
+          pendingVerification: data.pending_verification,
+        });
+      })
+      .catch(() => {
+        // Non-blocking sidebar counter lookup
+      });
+  }, [user]);
+
+  useEffect(() => {
+    fetchLiveCounts();
+  }, [fetchLiveCounts, location.pathname]);
+
+  useEffect(() => {
+    const onAnalyticsUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ urgent?: number; pending_verification?: number }>).detail;
+      if (detail && typeof detail.urgent === 'number' && typeof detail.pending_verification === 'number') {
+        setCounts({
+          urgent: detail.urgent,
+          pendingVerification: detail.pending_verification,
+        });
+      } else {
+        fetchLiveCounts();
+      }
+    };
+    window.addEventListener('mpmrs:analytics-updated', onAnalyticsUpdated);
+    return () => window.removeEventListener('mpmrs:analytics-updated', onAnalyticsUpdated);
+  }, [fetchLiveCounts]);
 
   const handleLogout = () => {
     logout();
     navigate('/login', { replace: true });
   };
+
+  const searchParams = new URLSearchParams(location.search);
+  const isUrgentSubActive =
+    location.pathname === '/complaints' && searchParams.get('priority_band') === 'URGENT';
+  const isOfficeCheckSubActive =
+    location.pathname === '/complaints' && searchParams.get('status') === 'PENDING_VERIFICATION';
+  const isPrimaryQueueActive =
+    location.pathname.startsWith('/complaints') && !isUrgentSubActive && !isOfficeCheckSubActive;
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
@@ -44,7 +95,7 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* Navigation */}
+      {/* Streamlined Navigation */}
       <nav className="flex-1 space-y-1.5 px-3 py-5">
         <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-500">
           Operations
@@ -53,30 +104,76 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
           <LayoutDashboard className="h-4 w-4" />
           Central Command
         </NavLink>
-        <NavLink to="/complaints" className={navClass} onClick={() => setSidebarOpen(false)}>
-          <ListChecks className="h-4 w-4" />
-          Priority Triage & GIS
-        </NavLink>
 
-        <div className="px-3 pb-1 pt-5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-          Quick Queues
+        <div className="space-y-1">
+          <Link
+            to="/complaints"
+            onClick={() => setSidebarOpen(false)}
+            className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              isPrimaryQueueActive
+                ? 'bg-command-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+            }`}
+          >
+            <ListChecks className="h-4 w-4" />
+            Priority Triage &amp; GIS
+          </Link>
+
+          {/* Indented Quick-Filter Sub-Items with Live Analytics Counts */}
+          <div className="ml-4 space-y-1 border-l border-slate-800 pl-3 pt-0.5">
+            <Link
+              to="/complaints?priority_band=URGENT"
+              onClick={() => setSidebarOpen(false)}
+              className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                isUrgentSubActive
+                  ? 'bg-rose-600/25 text-rose-200 ring-1 ring-rose-500/40'
+                  : 'text-rose-300/90 hover:bg-rose-950/60 hover:text-rose-200'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                Urgent
+              </span>
+              {counts != null && (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
+                    counts.urgent > 0
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {counts.urgent}
+                </span>
+              )}
+            </Link>
+
+            <Link
+              to="/complaints?status=PENDING_VERIFICATION"
+              onClick={() => setSidebarOpen(false)}
+              className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                isOfficeCheckSubActive
+                  ? 'bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/40'
+                  : 'text-amber-300/90 hover:bg-amber-950/60 hover:text-amber-200'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <CheckSquare className="h-3.5 w-3.5 text-amber-400" />
+                Office Check
+              </span>
+              {counts != null && (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
+                    counts.pendingVerification > 0
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {counts.pendingVerification}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
-        <Link
-          to="/complaints?priority_band=URGENT"
-          onClick={() => setSidebarOpen(false)}
-          className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-950/60 hover:text-rose-200"
-        >
-          <AlertTriangle className="h-4 w-4 text-rose-400" />
-          Urgent & Emergencies
-        </Link>
-        <Link
-          to="/complaints?status=PENDING_VERIFICATION"
-          onClick={() => setSidebarOpen(false)}
-          className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-950/60 hover:text-amber-200"
-        >
-          <CheckSquare className="h-4 w-4 text-amber-400" />
-          Pending Verification
-        </Link>
       </nav>
 
       {/* Active Officer Footer */}

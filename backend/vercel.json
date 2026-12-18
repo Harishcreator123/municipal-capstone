@@ -4,5 +4,17 @@
     "app/main.py": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/sla/cron-escalations",
+      "schedule": "0 0 * * *"
+    }
+  ],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/app/main.py" },
+    { "source": "/docs", "destination": "/app/main.py" },
+    { "source": "/openapi.json", "destination": "/app/main.py" },
+    { "source": "/", "destination": "/app/main.py" }
+  ]
 }

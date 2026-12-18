@@ -37,6 +37,7 @@ interface Props {
   municipalityId: number | null;
   municipalities: Municipality[];
   isAdmin: boolean;
+  onContactsChanged?: () => void;
 }
 
 export function EmergencyContactsPanel({
@@ -45,6 +46,7 @@ export function EmergencyContactsPanel({
   municipalityId,
   municipalities,
   isAdmin,
+  onContactsChanged,
 }: Props) {
   const [mainOfficeContacts, setMainOfficeContacts] = useState<EmergencyContact[]>([]);
   const [subdivisionContacts, setSubdivisionContacts] = useState<EmergencyContact[]>([]);
@@ -179,6 +181,7 @@ export function EmergencyContactsPanel({
         } emergency number approved & immediately live in Citizen SOS Mode.`
       );
       await loadAll();
+      onContactsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create emergency contact.');
     } finally {
@@ -223,6 +226,7 @@ export function EmergencyContactsPanel({
       setEditingId(null);
       setSuccess('Emergency duty contact updated & published.');
       await loadAll();
+      onContactsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update emergency contact.');
     } finally {
@@ -242,6 +246,7 @@ export function EmergencyContactsPanel({
           : `"${c.wing_name}" submission rejected and hidden from citizens.`
       );
       await loadAll();
+      onContactsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not process approval decision.');
     } finally {
@@ -256,6 +261,7 @@ export function EmergencyContactsPanel({
       await api.updateEmergencyContact(c.id, { is_active: !c.is_active });
       setSuccess(`${c.wing_name} marked ${!c.is_active ? 'LIVE for Citizen SOS' : 'PAUSED'}.`);
       await loadAll();
+      onContactsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update contact status.');
     }
@@ -558,31 +564,41 @@ export function EmergencyContactsPanel({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setNewOfficeLevel('MAIN_OFFICE');
-                setShowAddForm(true);
-                setEditingId(null);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-red-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Main Office Number
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNewOfficeLevel('SUBDIVISION');
-                setShowAddForm(true);
-                setEditingId(null);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-command-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-command-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Subdivision Number
-            </button>
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="flex flex-col items-start">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewOfficeLevel('MAIN_OFFICE');
+                  setShowAddForm(true);
+                  setEditingId(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-red-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Main Office Number
+              </button>
+              <span className="mt-1 text-[10px] font-medium text-slate-500">
+                Tier 1: City-wide line — published live immediately
+              </span>
+            </div>
+            <div className="flex flex-col items-start">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewOfficeLevel('SUBDIVISION');
+                  setShowAddForm(true);
+                  setEditingId(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-command-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-command-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Subdivision Number
+              </button>
+              <span className="mt-1 text-[10px] font-medium text-slate-500">
+                Tier 2: Local zone line — officer submissions require approval
+              </span>
+            </div>
           </div>
         </div>
 

@@ -75,6 +75,7 @@ class Settings:
     environment: str = "development"
     is_vercel: bool = False
     frontend_origins: tuple[str, ...] = ()
+    cron_secret: str = ""
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
     smtp_user: str = ""
@@ -88,6 +89,14 @@ class Settings:
     @property
     def use_supabase_storage(self) -> bool:
         return bool(self.supabase_url.strip() and self.supabase_service_role_key.strip())
+
+    @property
+    def storage_provider(self) -> str:
+        if self.use_supabase_storage:
+            return "supabase"
+        if self.environment == "production":
+            return "unconfigured"
+        return "local"
 
     @property
     def use_smtp_email(self) -> bool:
@@ -157,13 +166,18 @@ def get_settings() -> Settings:
         access_token_expire_minutes=expire_minutes,
         supabase_url=os.getenv("SUPABASE_URL", "").strip().rstrip("/"),
         supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip(),
-        storage_bucket=os.getenv("STORAGE_BUCKET", "complaint-media").strip() or "complaint-media",
+        storage_bucket=(
+            os.getenv("SUPABASE_STORAGE_BUCKET", "").strip()
+            or os.getenv("STORAGE_BUCKET", "").strip()
+            or "complaint-media"
+        ),
         uploads_dir=uploads_dir,
         max_upload_bytes=max_upload_mb * 1024 * 1024,
         google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip(),
         environment=os.getenv("ENVIRONMENT", "development").strip().lower() or "development",
         is_vercel=is_vercel,
         frontend_origins=frontend_origins,
+        cron_secret=os.getenv("CRON_SECRET", "").strip(),
         smtp_host=os.getenv("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com",
         smtp_port=smtp_port,
         smtp_user=os.getenv("SMTP_USER", "").strip(),

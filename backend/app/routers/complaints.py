@@ -21,6 +21,7 @@ from app.security import AuthenticatedUser, get_current_user, require_roles
 from app.services.daa_engine import (
     calculate_priority,
     find_duplicate_candidates,
+    scan_nearby_duplicates_for_complaint,
     spatial_route_complaint,
 )
 
@@ -136,6 +137,158 @@ class CitizenFeedbackRequest(BaseModel):
 class ReviewLinkRequest(BaseModel):
     action: Literal["CONFIRMED", "DISMISSED"]
     reason: str | None = Field(default=None, max_length=1000)
+
+
+class MergeDuplicateRequest(BaseModel):
+    child_complaint_id: UUID
+    confirm: bool = Field(
+        default=False,
+        description="Explicit officer confirmation required before linking a child ticket as DUPLICATE_LINKED.",
+    )
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class ComplaintMessageCreateRequest(BaseModel):
+    body: str = Field(..., min_length=2, max_length=2000)
+    message_type: Literal["OFFICIAL_UPDATE", "INFO_REQUEST", "INTERNAL_NOTE"] = "OFFICIAL_UPDATE"
+    visible_to_citizen: bool = True
+
+    @field_validator("body")
+    @classmethod
+    def clean_body(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Message body must be at least 2 characters.")
+        return cleaned
+
+
+def _table_exists(db: Session, table_name: str) -> bool:
+    row = db.execute(
+        text(
+            """
+            SELECT 1
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = :tname
+            LIMIT 1
+            """
+        ),
+        {"tname": table_name},
+    ).first()
+    return row is not None
+
+
+def _table_has_column(db: Session, table_name: str, column_name: str) -> bool:
+    row = db.execute(
+        text(
+            """
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = :tname
+              AND column_name = :cname
+            LIMIT 1
+            """
+        ),
+        {"tname": table_name, "cname": column_name},
+    ).first()
+    return row is not None
+
+
+def _recalculate_capped_duplicate_priority(db: Session, master_complaint_id: UUID) -> None:
+    """Recompute a master ticket's priority using capped duplicate boost (never overrides safety hazards)."""
+    master = (
+        db.execute(
+            text(
+                """
+                SELECT
+                    c.id, c.category_code, c.subcategory_id, c.title, c.description,
+                    c.is_emergency, c.is_sos_mode, c.checklist_responses,
+                    cat.code, cat.name, cat.default_sla_hours, cat.is_emergency_default,
+                    sc.default_severity AS subcat_severity
+                FROM complaints c
+                JOIN categories cat ON cat.code = c.category_code
+                LEFT JOIN subcategories sc ON sc.id = c.subcategory_id
+                WHERE c.id = :mid
+                """
+            ),
+            {"mid": master_complaint_id},
+        )
+        .mappings()
+        .first()
+    )
+    if master is None:
+        return
+
+    confirmed_count_row = db.execute(
+        text(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM complaint_links
+            WHERE primary_complaint_id = :mid
+              AND status = 'CONFIRMED'
+            """
+        ),
+        {"mid": master_complaint_id},
+    ).mappings().one()
+    confirmed_dups = int(confirmed_count_row["cnt"] or 0)
+
+    tmpl_row = (
+        db.execute(
+            text(
+                """
+                SELECT questions_json
+                FROM checklist_templates
+                WHERE is_active = TRUE
+                  AND (
+                      (:sid IS NOT NULL AND subcategory_id = :sid)
+                      OR (category_code = :code AND subcategory_id IS NULL)
+                  )
+                ORDER BY CASE WHEN subcategory_id IS NOT NULL THEN 0 ELSE 1 END ASC, id ASC
+                LIMIT 1
+                """
+            ),
+            {"sid": master["subcategory_id"], "code": master["category_code"].strip()},
+        )
+        .mappings()
+        .first()
+    )
+    questions = _parse_json_field(tmpl_row["questions_json"]) if tmpl_row else []
+    if not isinstance(questions, list):
+        questions = []
+
+    checklist = _parse_json_field(master["checklist_responses"])
+    if not isinstance(checklist, dict):
+        checklist = {}
+
+    new_score, new_band, new_reason = calculate_priority(
+        category_row=dict(master),
+        is_emergency=bool(master["is_emergency"]),
+        description=f"{master['title']}. {master['description']}",
+        checklist_responses=checklist,
+        duplicate_count=confirmed_dups,
+        subcategory_severity=(
+            int(master["subcat_severity"]) if master["subcat_severity"] is not None else None
+        ),
+        checklist_questions=questions,
+        is_sos_mode=bool(master["is_sos_mode"]),
+    )
+    db.execute(
+        text(
+            """
+            UPDATE complaints
+            SET priority_score = :score,
+                priority_band = :band,
+                priority_reason = CAST(:reason AS jsonb)
+            WHERE id = :mid
+            """
+        ),
+        {
+            "score": new_score,
+            "band": new_band,
+            "reason": json.dumps(new_reason),
+            "mid": master_complaint_id,
+        },
+    )
 
 
 # ============================================================================
@@ -1020,7 +1173,7 @@ def list_complaints(
                 SELECT
                     c.id, c.ticket_no, c.citizen_id, c.channel,
                     c.category_code, cat.name AS category_name,
-                    c.subcategory_id, sc.name AS subcategory_name,
+                    c.subcategory_id, sc.subcategory_code, sc.name AS subcategory_name,
                     c.title, c.description, c.latitude, c.longitude, c.landmark,
                     c.municipality_id, m.code AS municipality_code, m.name AS municipality_name,
                     c.zone_id, z.code AS zone_code, z.name AS zone_name,
@@ -1253,7 +1406,7 @@ def get_complaint_detail(
                     cat.requires_completion_photo,
                     cat.requires_inspection_report,
                     cat.requires_official_doc,
-                    c.subcategory_id, sc.name AS subcategory_name,
+                    c.subcategory_id, sc.subcategory_code, sc.name AS subcategory_name,
                     c.title, c.description, c.latitude, c.longitude, c.landmark,
                     c.municipality_id, m.code AS municipality_code, m.name AS municipality_name,
                     c.zone_id, z.code AS zone_code, z.name AS zone_name,
@@ -1348,15 +1501,19 @@ def get_complaint_detail(
         .all()
     )
 
+    has_action_type_col = _table_has_column(db, "assignment_history", "action_type")
+    action_type_select = (
+        "ah.action_type" if has_action_type_col else "'ASSIGNED'::varchar AS action_type"
+    )
     assignment_rows = (
         db.execute(
             text(
-                """
+                f"""
                 SELECT
                     ah.id, ah.complaint_id, ah.assigned_by, u.full_name AS assigned_by_name,
                     ah.subdivision_id, s.name AS subdivision_name,
                     ah.local_team_id, lt.name AS local_team_name,
-                    ah.approved_deadline_at, ah.reason, ah.created_at
+                    ah.approved_deadline_at, {action_type_select}, ah.reason, ah.created_at
                 FROM assignment_history ah
                 LEFT JOIN users u ON u.id = ah.assigned_by
                 LEFT JOIN subdivisions s ON s.id = ah.subdivision_id
@@ -1459,14 +1616,90 @@ def get_complaint_detail(
         .all()
     )
 
+    # Load subcategory-specific checklist template schema so UI renders ONLY relevant fields
+    subcat_id = raw_complaint.get("subcategory_id")
+    subcat_code = raw_complaint.get("subcategory_code")
+    cat_code_clean = str(raw_complaint.get("category_code") or "").strip().upper()
+    if subcat_id is not None or subcat_code:
+        schema_row = (
+            db.execute(
+                text(
+                    """
+                    SELECT questions_json
+                    FROM checklist_templates
+                    WHERE is_active = TRUE
+                      AND (
+                          (:sid IS NOT NULL AND subcategory_id = :sid)
+                          OR (:scode IS NOT NULL AND subcategory_code = :scode)
+                      )
+                    ORDER BY CASE WHEN subcategory_id IS NOT NULL THEN 0 ELSE 1 END ASC, id ASC
+                    LIMIT 1
+                    """
+                ),
+                {"sid": subcat_id, "scode": subcat_code},
+            )
+            .mappings()
+            .first()
+        )
+    else:
+        schema_row = (
+            db.execute(
+                text(
+                    """
+                    SELECT questions_json
+                    FROM checklist_templates
+                    WHERE is_active = TRUE
+                      AND category_code = :code
+                      AND subcategory_id IS NULL
+                    ORDER BY id ASC
+                    LIMIT 1
+                    """
+                ),
+                {"code": cat_code_clean},
+            )
+            .mappings()
+            .first()
+        )
+    checklist_schema = (
+        _parse_json_field(schema_row["questions_json"]) if schema_row is not None else []
+    )
+    if not isinstance(checklist_schema, list):
+        checklist_schema = []
+
+    messages_list: list[dict[str, Any]] = []
+    if _table_exists(db, "complaint_messages"):
+        message_rows = (
+            db.execute(
+                text(
+                    """
+                    SELECT
+                        cm.id, cm.complaint_id, cm.sender_id, u.full_name AS sender_name,
+                        cm.sender_role, cm.message_type, cm.body,
+                        cm.visible_to_citizen, cm.created_at
+                    FROM complaint_messages cm
+                    LEFT JOIN users u ON u.id = cm.sender_id
+                    WHERE cm.complaint_id = :cid
+                      AND (:allow_internal = TRUE OR cm.visible_to_citizen = TRUE)
+                    ORDER BY cm.created_at ASC
+                    """
+                ),
+                {"cid": complaint_id, "allow_internal": current_user.role != "CITIZEN"},
+            )
+            .mappings()
+            .all()
+        )
+        messages_list = [_serialize_row(r) for r in message_rows]
+
     return {
         **complaint_data,
+        "checklist_schema": checklist_schema,
         "media": media_list,
         "status_history": [_serialize_row(r) for r in status_history_rows],
         "assignment_history": [_serialize_row(r) for r in assignment_rows],
         "complaint_links": [_serialize_row(r) for r in link_rows],
         "verification_reports": [_serialize_row(r) for r in verification_rows],
         "citizen_feedback": [_serialize_row(r) for r in feedback_rows],
+        "messages": messages_list,
         "allowed_transitions": [dict(t) for t in allowed_transitions],
     }
 
@@ -1540,7 +1773,16 @@ def assign_complaint(
             )
 
     current_status = complaint["status"]
-    if current_status != "ASSIGNED":
+    initial_assign_statuses = {"SUBMITTED", "UNDER_REVIEW", "REOPENED"}
+    active_reassign_statuses = {
+        "ASSIGNED",
+        "ACCEPTED",
+        "IN_PROGRESS",
+        "BLOCKED",
+        "RETURNED_FOR_REWORK",
+    }
+
+    if current_status in initial_assign_statuses:
         allowed = db.execute(
             text(
                 """
@@ -1558,6 +1800,17 @@ def assign_complaint(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Cannot assign complaint while in status '{current_status}'.",
             )
+        is_reassignment = False
+        next_status = "ASSIGNED"
+    elif current_status in active_reassign_statuses:
+        # Active-ticket reassignment: preserve current operational status while updating office/team/SLA
+        is_reassignment = True
+        next_status = current_status
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot assign or reassign complaint while in status '{current_status}'.",
+        )
 
     new_deadline = payload.approved_deadline_at or complaint["deadline_at"]
 
@@ -1572,7 +1825,7 @@ def assign_complaint(
                     subdivision_id = :subdivision_id,
                     assigned_team_id = :local_team_id,
                     deadline_at = :deadline_at,
-                    status = 'ASSIGNED',
+                    status = :next_status,
                     version = version + 1
                 WHERE id = :cid
                   AND version = :current_version
@@ -1588,6 +1841,7 @@ def assign_complaint(
                 "subdivision_id": payload.subdivision_id,
                 "local_team_id": payload.local_team_id,
                 "deadline_at": new_deadline,
+                "next_status": next_status,
                 "cid": complaint_id,
                 "current_version": complaint["version"],
             },
@@ -1602,51 +1856,119 @@ def assign_complaint(
             detail="Complaint was modified concurrently. Please refresh and retry.",
         )
 
-    assignment_row = (
-        db.execute(
-            text(
-                """
-                INSERT INTO assignment_history (
-                    complaint_id, assigned_by, subdivision_id, local_team_id,
-                    approved_deadline_at, reason
-                )
-                VALUES (
-                    :cid, :assigned_by, :subdivision_id, :local_team_id,
-                    :approved_deadline_at, :reason
-                )
-                RETURNING id, complaint_id, assigned_by, subdivision_id,
-                          local_team_id, approved_deadline_at, reason, created_at
-                """
-            ),
-            {
-                "cid": complaint_id,
-                "assigned_by": current_user.id,
-                "subdivision_id": payload.subdivision_id,
-                "local_team_id": payload.local_team_id,
-                "approved_deadline_at": new_deadline,
-                "reason": payload.reason,
-            },
+    action_type = "REASSIGNED" if is_reassignment else "ASSIGNED"
+    cleaned_reason = (payload.reason or "").strip() or None
+    default_history_reason = (
+        f"Reassigned to {sub_row['name']} (status preserved as {current_status})."
+        if is_reassignment
+        else f"Assigned to {sub_row['name']}."
+    )
+    has_action_type_col = _table_has_column(db, "assignment_history", "action_type")
+    if has_action_type_col:
+        assignment_row = (
+            db.execute(
+                text(
+                    """
+                    INSERT INTO assignment_history (
+                        complaint_id, assigned_by, subdivision_id, local_team_id,
+                        approved_deadline_at, action_type, reason
+                    )
+                    VALUES (
+                        :cid, :assigned_by, :subdivision_id, :local_team_id,
+                        :approved_deadline_at, :action_type, :reason
+                    )
+                    RETURNING id, complaint_id, assigned_by, subdivision_id,
+                              local_team_id, approved_deadline_at, action_type, reason, created_at
+                    """
+                ),
+                {
+                    "cid": complaint_id,
+                    "assigned_by": current_user.id,
+                    "subdivision_id": payload.subdivision_id,
+                    "local_team_id": payload.local_team_id,
+                    "approved_deadline_at": new_deadline,
+                    "action_type": action_type,
+                    "reason": cleaned_reason or default_history_reason,
+                },
+            )
+            .mappings()
+            .one()
         )
-        .mappings()
-        .one()
-    )
+    else:
+        assignment_row = (
+            db.execute(
+                text(
+                    """
+                    INSERT INTO assignment_history (
+                        complaint_id, assigned_by, subdivision_id, local_team_id,
+                        approved_deadline_at, reason
+                    )
+                    VALUES (
+                        :cid, :assigned_by, :subdivision_id, :local_team_id,
+                        :approved_deadline_at, :reason
+                    )
+                    RETURNING id, complaint_id, assigned_by, subdivision_id,
+                              local_team_id, approved_deadline_at, reason, created_at
+                    """
+                ),
+                {
+                    "cid": complaint_id,
+                    "assigned_by": current_user.id,
+                    "subdivision_id": payload.subdivision_id,
+                    "local_team_id": payload.local_team_id,
+                    "approved_deadline_at": new_deadline,
+                    "reason": (
+                        f"[REASSIGNED] {cleaned_reason or default_history_reason}"
+                        if is_reassignment
+                        else (cleaned_reason or default_history_reason)
+                    ),
+                },
+            )
+            .mappings()
+            .one()
+        )
 
-    log_status_history(
-        db=db,
-        complaint_id=complaint_id,
-        from_status=current_status,
-        to_status="ASSIGNED",
-        changed_by=current_user.id,
-        changed_role=current_user.role,
-        reason=payload.reason or f"Assigned to {sub_row['name']}.",
-    )
+    if is_reassignment:
+        # Log REASSIGNED in status_history (uses nested savepoint fallback if migration 009 not yet applied)
+        try:
+            with db.begin_nested():
+                log_status_history(
+                    db=db,
+                    complaint_id=complaint_id,
+                    from_status=current_status,
+                    to_status="REASSIGNED",
+                    changed_by=current_user.id,
+                    changed_role=current_user.role,
+                    reason=cleaned_reason or default_history_reason,
+                )
+        except IntegrityError:
+            log_status_history(
+                db=db,
+                complaint_id=complaint_id,
+                from_status=current_status,
+                to_status=current_status,
+                changed_by=current_user.id,
+                changed_role=current_user.role,
+                reason=f"[REASSIGNED] {cleaned_reason or default_history_reason}",
+            )
+    else:
+        log_status_history(
+            db=db,
+            complaint_id=complaint_id,
+            from_status=current_status,
+            to_status="ASSIGNED",
+            changed_by=current_user.id,
+            changed_role=current_user.role,
+            reason=cleaned_reason or default_history_reason,
+        )
+
     log_audit(
         db=db,
         actor_id=current_user.id,
         actor_role=current_user.role,
         entity_type="complaint",
         entity_id=complaint_id,
-        action="COMPLAINT_ASSIGNED",
+        action="COMPLAINT_REASSIGNED" if is_reassignment else "COMPLAINT_ASSIGNED",
         old_values={
             "status": current_status,
             "subdivision_id": complaint.get("subdivision_id"),
@@ -1654,7 +1976,8 @@ def assign_complaint(
             "deadline_at": complaint.get("deadline_at"),
         },
         new_values={
-            "status": "ASSIGNED",
+            "status": next_status,
+            "action_type": action_type,
             "subdivision_id": payload.subdivision_id,
             "assigned_team_id": payload.local_team_id,
             "deadline_at": new_deadline,
@@ -1665,6 +1988,7 @@ def assign_complaint(
     return {
         "complaint": _serialize_row(updated),
         "assignment": _serialize_row(assignment_row),
+        "is_reassignment": is_reassignment,
     }
 
 
@@ -2322,6 +2646,7 @@ def review_duplicate_link(
                     or f"Confirmed duplicate of primary complaint {link_row['primary_complaint_id']}."
                 ),
             )
+        _recalculate_capped_duplicate_priority(db, link_row["primary_complaint_id"])
 
     log_audit(
         db=db,
@@ -2344,6 +2669,331 @@ def review_duplicate_link(
         "link": _serialize_row(updated_link),
         "linked_complaint": linked_complaint_summary,
     }
+
+
+@router.get(
+    "/{complaint_id}/duplicates/nearby",
+    summary="Run on-demand PostGIS nearby duplicate scan (same municipality, open tickets, <= 100m, category/subcategory)",
+)
+def find_nearby_duplicates_for_triage(
+    complaint_id: UUID,
+    radius_m: float = Query(default=100.0, gt=5.0, le=2000.0),
+    window_days: int | None = Query(default=None, ge=1, le=90),
+    current_user: AuthenticatedUser = Depends(require_roles("MAIN_OFFICE", "SYSTEM_ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    complaint = _load_complaint_with_category(db, complaint_id)
+    _assert_complaint_access(complaint, current_user)
+
+    cat_window_row = (
+        db.execute(
+            text("SELECT duplicate_window_days FROM categories WHERE code = :code"),
+            {"code": str(complaint["category_code"]).strip().upper()},
+        )
+        .mappings()
+        .first()
+    )
+    effective_window = (
+        window_days
+        if window_days is not None
+        else int((cat_window_row["duplicate_window_days"] if cat_window_row else 14) or 14)
+    )
+
+    candidates = scan_nearby_duplicates_for_complaint(
+        db=db,
+        complaint_id=complaint_id,
+        municipality_id=complaint.get("municipality_id"),
+        category_code=str(complaint["category_code"]).strip().upper(),
+        subcategory_id=complaint.get("subcategory_id"),
+        latitude=complaint.get("latitude"),
+        longitude=complaint.get("longitude"),
+        title=complaint.get("title") or "",
+        description=complaint.get("description") or "",
+        radius_meters=radius_m,
+        window_days=effective_window,
+    )
+    return {
+        "complaint_id": str(complaint_id),
+        "ticket_no": complaint["ticket_no"],
+        "radius_meters": radius_m,
+        "window_days": effective_window,
+        "has_gps": complaint.get("latitude") is not None and complaint.get("longitude") is not None,
+        "candidates": candidates,
+    }
+
+
+@router.post(
+    "/{complaint_id}/duplicates/merge",
+    summary="Explicitly confirm and link a nearby duplicate ticket as DUPLICATE_LINKED under this master ticket",
+)
+def confirm_merge_duplicate(
+    complaint_id: UUID,
+    payload: MergeDuplicateRequest,
+    current_user: AuthenticatedUser = Depends(require_roles("MAIN_OFFICE", "SYSTEM_ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not payload.confirm:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Explicit officer confirmation (confirm=true) is required before linking a duplicate.",
+        )
+    if payload.child_complaint_id == complaint_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot link a complaint as a duplicate of itself.",
+        )
+
+    master = _load_complaint_with_category(db, complaint_id)
+    _assert_complaint_access(master, current_user)
+    if master["status"] in ("CLOSED", "CANCELLED", "DUPLICATE_LINKED"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot merge duplicates into a ticket with status '{master['status']}'.",
+        )
+
+    child = _load_complaint_with_category(db, payload.child_complaint_id)
+    _assert_complaint_access(child, current_user)
+    if child["status"] in ("CLOSED", "CANCELLED", "DUPLICATE_LINKED"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Child ticket '{child['ticket_no']}' cannot be linked because its status is '{child['status']}'.",
+        )
+
+    # Compute transparent similarity breakdown for audit record
+    candidates = scan_nearby_duplicates_for_complaint(
+        db=db,
+        complaint_id=complaint_id,
+        municipality_id=master.get("municipality_id"),
+        category_code=str(master["category_code"]).strip().upper(),
+        subcategory_id=master.get("subcategory_id"),
+        latitude=master.get("latitude"),
+        longitude=master.get("longitude"),
+        title=master.get("title") or "",
+        description=master.get("description") or "",
+        radius_meters=500.0,
+        window_days=90,
+    )
+    matched = next((c for c in candidates if c["complaint_id"] == str(payload.child_complaint_id)), None)
+    similarity_score = matched["similarity_score"] if matched else 1.0
+    score_breakdown = (
+        matched["score_breakdown"]
+        if matched
+        else {"officer_confirmed_merge": True, "combined_score": 1.0}
+    )
+
+    # Upsert CONFIRMED link preserving both tickets in DB
+    existing_link = (
+        db.execute(
+            text(
+                """
+                SELECT id, status
+                FROM complaint_links
+                WHERE (primary_complaint_id = :mid AND linked_complaint_id = :cid)
+                   OR (primary_complaint_id = :cid AND linked_complaint_id = :mid)
+                LIMIT 1
+                """
+            ),
+            {"mid": complaint_id, "cid": payload.child_complaint_id},
+        )
+        .mappings()
+        .first()
+    )
+
+    if existing_link is not None:
+        link_row = (
+            db.execute(
+                text(
+                    """
+                    UPDATE complaint_links
+                    SET primary_complaint_id = :mid,
+                        linked_complaint_id = :cid,
+                        link_type = 'DUPLICATE',
+                        similarity_score = :sim,
+                        score_breakdown = CAST(:breakdown AS jsonb),
+                        status = 'CONFIRMED',
+                        reviewed_by = :reviewer_id
+                    WHERE id = :lid
+                    RETURNING
+                        id, primary_complaint_id, linked_complaint_id,
+                        link_type, similarity_score, score_breakdown,
+                        status, reviewed_by, created_at
+                    """
+                ),
+                {
+                    "mid": complaint_id,
+                    "cid": payload.child_complaint_id,
+                    "sim": similarity_score,
+                    "breakdown": json.dumps(score_breakdown),
+                    "reviewer_id": current_user.id,
+                    "lid": existing_link["id"],
+                },
+            )
+            .mappings()
+            .one()
+        )
+    else:
+        link_row = (
+            db.execute(
+                text(
+                    """
+                    INSERT INTO complaint_links (
+                        primary_complaint_id, linked_complaint_id, link_type,
+                        similarity_score, score_breakdown, status, reviewed_by
+                    )
+                    VALUES (
+                        :mid, :cid, 'DUPLICATE',
+                        :sim, CAST(:breakdown AS jsonb), 'CONFIRMED', :reviewer_id
+                    )
+                    RETURNING
+                        id, primary_complaint_id, linked_complaint_id,
+                        link_type, similarity_score, score_breakdown,
+                        status, reviewed_by, created_at
+                    """
+                ),
+                {
+                    "mid": complaint_id,
+                    "cid": payload.child_complaint_id,
+                    "sim": similarity_score,
+                    "breakdown": json.dumps(score_breakdown),
+                    "reviewer_id": current_user.id,
+                },
+            )
+            .mappings()
+            .one()
+        )
+
+    old_child_status = child["status"]
+    updated_child = (
+        db.execute(
+            text(
+                """
+                UPDATE complaints
+                SET status = 'DUPLICATE_LINKED',
+                    version = version + 1
+                WHERE id = :cid
+                RETURNING id, ticket_no, status, version, updated_at
+                """
+            ),
+            {"cid": payload.child_complaint_id},
+        )
+        .mappings()
+        .one()
+    )
+
+    reason_text = (payload.reason or "").strip() or (
+        f"Confirmed duplicate linked under master ticket {master['ticket_no']}."
+    )
+    log_status_history(
+        db=db,
+        complaint_id=payload.child_complaint_id,
+        from_status=old_child_status,
+        to_status="DUPLICATE_LINKED",
+        changed_by=current_user.id,
+        changed_role=current_user.role,
+        reason=reason_text,
+    )
+
+    _recalculate_capped_duplicate_priority(db, complaint_id)
+
+    log_audit(
+        db=db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        entity_type="complaint_link",
+        entity_id=link_row["id"],
+        action="DUPLICATE_MERGED_CONFIRMED",
+        old_values={"child_status": old_child_status},
+        new_values={
+            "primary_complaint_id": str(complaint_id),
+            "primary_ticket_no": master["ticket_no"],
+            "linked_complaint_id": str(payload.child_complaint_id),
+            "linked_ticket_no": child["ticket_no"],
+            "child_status": "DUPLICATE_LINKED",
+            "reason": reason_text,
+        },
+    )
+
+    db.commit()
+    return {
+        "link": _serialize_row(link_row),
+        "linked_complaint": _serialize_row(updated_child),
+    }
+
+
+@router.post(
+    "/{complaint_id}/messages",
+    status_code=status.HTTP_201_CREATED,
+    summary="Send an official municipal update, citizen information request, or internal note on a complaint",
+)
+def post_complaint_message(
+    complaint_id: UUID,
+    payload: ComplaintMessageCreateRequest,
+    current_user: AuthenticatedUser = Depends(
+        require_roles("MAIN_OFFICE", "SUBDIVISION", "SYSTEM_ADMIN")
+    ),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    complaint = _load_complaint_with_category(db, complaint_id)
+    _assert_complaint_access(complaint, current_user)
+
+    if not _table_exists(db, "complaint_messages"):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Table 'complaint_messages' is not initialized yet. "
+                "Please run supabase/migrations/009_triage_messages_reassignment_and_seed_cleanup.sql."
+            ),
+        )
+
+    visible = False if payload.message_type == "INTERNAL_NOTE" else bool(payload.visible_to_citizen)
+    inserted = (
+        db.execute(
+            text(
+                """
+                INSERT INTO complaint_messages (
+                    complaint_id, sender_id, sender_role, message_type, body, visible_to_citizen
+                )
+                VALUES (
+                    :cid, :sender_id, :sender_role, :message_type, :body, :visible
+                )
+                RETURNING
+                    id, complaint_id, sender_id, sender_role, message_type,
+                    body, visible_to_citizen, created_at
+                """
+            ),
+            {
+                "cid": complaint_id,
+                "sender_id": current_user.id,
+                "sender_role": current_user.role,
+                "message_type": payload.message_type,
+                "body": payload.body,
+                "visible": visible,
+            },
+        )
+        .mappings()
+        .one()
+    )
+
+    log_audit(
+        db=db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        entity_type="complaint_message",
+        entity_id=inserted["id"],
+        action="COMPLAINT_MESSAGE_SENT",
+        old_values=None,
+        new_values={
+            "complaint_id": str(complaint_id),
+            "ticket_no": complaint["ticket_no"],
+            "message_type": payload.message_type,
+            "visible_to_citizen": visible,
+        },
+    )
+
+    db.commit()
+    result = _serialize_row(inserted)
+    result["sender_name"] = current_user.full_name
+    return result
 
 
 @router.post(

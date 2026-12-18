@@ -398,6 +398,18 @@ export interface CitizenFeedbackItem {
   created_at: string;
 }
 
+export interface ComplaintMessage {
+  id: string;
+  complaint_id: string;
+  sender_id: string | null;
+  sender_name: string | null;
+  sender_role: RoleName;
+  message_type: 'OFFICIAL_UPDATE' | 'INFO_REQUEST' | 'INTERNAL_NOTE';
+  body: string;
+  visible_to_citizen: boolean;
+  created_at: string;
+}
+
 export interface ComplaintDetail extends ComplaintSummary {
   default_sla_hours?: number;
   requires_completion_photo?: boolean;
@@ -412,6 +424,7 @@ export interface ComplaintDetail extends ComplaintSummary {
   complaint_links: ComplaintLinkDetail[];
   verification_reports: VerificationReportItem[];
   citizen_feedback: CitizenFeedbackItem[];
+  messages?: ComplaintMessage[];
   allowed_transitions: Array<{
     to_status: string;
     requires_reason: boolean;

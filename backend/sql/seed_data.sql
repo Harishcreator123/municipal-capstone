@@ -593,15 +593,15 @@ INSERT INTO complaints (
         now() - interval '1 hour'
     ),
 
-    -- Sample 2: Chennai (Adyar) Streetlight Outage via Voice Bot — SUBMITTED
+    -- Sample 2: Chennai (Adyar) Streetlight Outage via Web Portal — SUBMITTED
     (
         '22222222-2222-4222-8222-222222222202',
         'GCC-2026-000002',
         '11111111-1111-4111-8111-111111111101',
-        'VOICE_BOT',
+        'WEB',
         'C', 8,
         'Six consecutive streetlights out along Sardar Patel Road',
-        'Reported via Tamil/English voice helpline: six LED streetlight poles between Gandhi Nagar bus stop and Adyar signal have been completely dark for three nights, creating a pedestrian crossing hazard.',
+        'Six LED streetlight poles between Gandhi Nagar bus stop and Adyar signal have been completely dark for three nights, creating a pedestrian crossing hazard.',
         13.0067, 80.2565,
         ST_SetSRID(ST_MakePoint(80.2565, 13.0067), 4326),
         'Near Gandhi Nagar Bus Stand, Sardar Patel Road, Adyar',
@@ -650,7 +650,7 @@ INSERT INTO status_history (id, complaint_id, from_status, to_status, changed_by
     ('33333333-3333-4333-8333-333333333304', '22222222-2222-4222-8222-222222222201', 'ACCEPTED',  'IN_PROGRESS', '11111111-1111-4111-8111-111111111104', 'LOCAL_TEAM',  'Isolated main street valve; excavation and pipe collar replacement underway.', now() - interval '1 hour'),
 
     -- History for GCC-2026-000002
-    ('33333333-3333-4333-8333-333333333305', '22222222-2222-4222-8222-222222222202', NULL,        'SUBMITTED',   '11111111-1111-4111-8111-111111111101', 'CITIZEN',     'Submitted via multilingual voice bot intake.', now() - interval '2 hours'),
+    ('33333333-3333-4333-8333-333333333305', '22222222-2222-4222-8222-222222222202', NULL,        'SUBMITTED',   '11111111-1111-4111-8111-111111111101', 'CITIZEN',     'Submitted via citizen web portal.', now() - interval '2 hours'),
 
     -- History for MDU-2026-000001
     ('33333333-3333-4333-8333-333333333306', '22222222-2222-4222-8222-222222222203', NULL,         'SUBMITTED',            '11111111-1111-4111-8111-111111111101', 'CITIZEN',     'Submitted via citizen web portal.', now() - interval '18 hours'),

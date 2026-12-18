@@ -3,6 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
+  Columns2,
+  Copy,
   List,
   Loader2,
   Map as MapIcon,
@@ -13,35 +16,30 @@ import {
   Siren,
   X,
 } from 'lucide-react';
-import { ChannelBadge, PriorityBadge, SlaCountdown, StatusBadge } from '../components/Badges';
+import {
+  ChannelBadge,
+  PriorityBadge,
+  STATUS_GUIDE_ITEMS,
+  SlaCountdown,
+  StatusBadge,
+  StatusGuidePopover,
+} from '../components/Badges';
 import { CommandGisMap } from '../components/CommandGisMap';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import type { Category, ComplaintSummary, Ward } from '../types/api';
 
-const ALL_STATUSES = [
-  'SUBMITTED',
-  'UNDER_REVIEW',
-  'ASSIGNED',
-  'ACCEPTED',
-  'IN_PROGRESS',
-  'BLOCKED',
-  'PENDING_VERIFICATION',
-  'RETURNED_FOR_REWORK',
-  'VERIFIED',
-  'AWAITING_CITIZEN_CONFIRMATION',
-  'CLOSED',
-  'REOPENED',
-  'CANCELLED',
-  'DUPLICATE_LINKED',
-];
+type ViewMode = 'list' | 'split' | 'map';
 
 export function ComplaintsQueuePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const [isWideViewport, setIsWideViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get('category_code') || '');
   const [priorityFilter, setPriorityFilter] = useState(searchParams.get('priority_band') || '');
@@ -52,6 +50,20 @@ export function ComplaintsQueuePage() {
   const [wards, setWards] = useState<Ward[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiedTicketNo, setCopiedTicketNo] = useState<string | null>(null);
+
+  // Collapse Split view cleanly on narrow/mobile screens
+  useEffect(() => {
+    const onResize = () => {
+      const wide = window.innerWidth >= 1024;
+      setIsWideViewport(wide);
+      if (!wide) {
+        setViewMode((prev) => (prev === 'split' ? 'list' : prev));
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Sync filters when user navigates from sidebar/dashboard links
   useEffect(() => {
@@ -110,11 +122,179 @@ export function ComplaintsQueuePage() {
     setSearchParams({}, { replace: true });
   };
 
+  const handleCopyTicketNo = async (ticketNo: string) => {
+    try {
+      await navigator.clipboard.writeText(ticketNo);
+      setCopiedTicketNo(ticketNo);
+      window.setTimeout(() => {
+        setCopiedTicketNo((prev) => (prev === ticketNo ? null : prev));
+      }, 1500);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
   const hasActiveFilters = Boolean(statusFilter || categoryFilter || priorityFilter || searchQuery);
+  const effectiveViewMode: ViewMode = viewMode === 'split' && !isWideViewport ? 'list' : viewMode;
+
+  const renderQueueTable = (compact = false) => {
+    if (complaints.length === 0) {
+      return (
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <p className="text-sm font-bold text-slate-800">No complaints match your filters.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Adjust status, category, or priority filters to inspect other tickets.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-4 py-3">Ticket</th>
+                <th className="px-4 py-3">Priority</th>
+                <th className="px-4 py-3">Incident &amp; Jurisdiction</th>
+                {!compact && <th className="px-4 py-3">Status</th>}
+                <th className="px-4 py-3">SLA &amp; Team</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {complaints.map((c) => {
+                const isSos = Boolean(c.is_sos_mode);
+                const isCriticalFastTrack =
+                  isSos || c.priority_reason?.fast_track_tier === 'CRITICAL FAST-TRACK';
+                const isCopied = copiedTicketNo === c.ticket_no;
+                return (
+                  <tr
+                    key={c.id}
+                    className={`transition ${
+                      isSos
+                        ? 'border-l-4 border-l-red-600 bg-red-50/75 hover:bg-red-50'
+                        : isCriticalFastTrack
+                          ? 'border-l-4 border-l-rose-500 bg-rose-50/45 hover:bg-rose-50/70'
+                          : c.is_overdue
+                            ? 'bg-rose-50/25 hover:bg-indigo-50/30'
+                            : 'hover:bg-indigo-50/30'
+                    }`}
+                  >
+                    <td className="px-4 py-3.5 align-top">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs font-extrabold text-slate-900">
+                          {c.ticket_no}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTicketNo(c.ticket_no)}
+                          title={isCopied ? 'Copied!' : 'Copy Ticket ID'}
+                          aria-label={`Copy ${c.ticket_no}`}
+                          className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-command-700"
+                        >
+                          {isCopied ? (
+                            <Check className="h-3 w-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {isSos ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
+                            <Siren className="h-3 w-3 animate-pulse" />
+                            SOS FAST-TRACK
+                          </span>
+                        ) : isCriticalFastTrack ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                            CRITICAL FAST-TRACK
+                          </span>
+                        ) : null}
+                        <ChannelBadge channel={c.channel} />
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 align-top">
+                      <PriorityBadge
+                        band={c.priority_band}
+                        score={c.priority_score}
+                        isEmergency={c.is_emergency}
+                      />
+                      <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                        Cat {c.category_code}
+                      </div>
+                    </td>
+
+                    <td className="max-w-md px-4 py-3.5 align-top">
+                      <div className="font-bold text-slate-900">{c.title}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3 w-3 text-slate-400" />
+                          {c.ward_number
+                            ? `Ward ${c.ward_number} (${c.ward_name})`
+                            : c.municipality_name || 'Unrouted'}
+                        </span>
+                        {c.subdivision_name && <span>• {c.subdivision_name}</span>}
+                      </div>
+                      {compact && (
+                        <div className="mt-1.5">
+                          <StatusBadge status={c.status} />
+                        </div>
+                      )}
+                      {c.citizen_callback_phone && (
+                        <div className="mt-1.5">
+                          <a
+                            href={`tel:${c.citizen_callback_phone.replace(/[^+\d]/g, '')}`}
+                            className="inline-flex items-center gap-1 rounded-md bg-red-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-red-900 ring-1 ring-red-300 hover:bg-red-200"
+                          >
+                            <PhoneCall className="h-3 w-3" />
+                            Callback: {c.citizen_callback_phone}
+                          </a>
+                        </div>
+                      )}
+                    </td>
+
+                    {!compact && (
+                      <td className="px-4 py-3.5 align-top">
+                        <StatusBadge status={c.status} />
+                      </td>
+                    )}
+
+                    <td className="px-4 py-3.5 align-top">
+                      <SlaCountdown deadlineAt={c.deadline_at} status={c.status} />
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        {c.assigned_team_name || 'Unassigned crew'}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 text-right align-top">
+                      <Link
+                        to={`/complaints/${c.id}`}
+                        className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm transition ${
+                          isSos
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-command-600 hover:bg-command-700'
+                        }`}
+                      >
+                        {isSos ? 'Dispatch SOS' : 'Triage'}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      {/* Header & View Toggle */}
+      {/* Header & Compact [ List | Split | Map ] Segmented Control */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
@@ -125,31 +305,49 @@ export function ComplaintsQueuePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusGuidePopover align="right" />
+
+          <div
+            role="group"
+            aria-label="Queue layout view"
+            className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+          >
             <button
               type="button"
               onClick={() => setViewMode('list')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                viewMode === 'list'
+                effectiveViewMode === 'list'
                   ? 'bg-command-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <List className="h-3.5 w-3.5" />
-              List View
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('split')}
+              className={`hidden items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition lg:inline-flex ${
+                effectiveViewMode === 'split'
+                  ? 'bg-command-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Columns2 className="h-3.5 w-3.5" />
+              Split
             </button>
             <button
               type="button"
               onClick={() => setViewMode('map')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                viewMode === 'map'
+                effectiveViewMode === 'map'
                   ? 'bg-command-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <MapIcon className="h-3.5 w-3.5" />
-              Live GIS Map
+              Map
             </button>
           </div>
 
@@ -202,10 +400,10 @@ export function ComplaintsQueuePage() {
             }}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-command-600 md:col-span-3"
           >
-            <option value="">All FSM Statuses</option>
-            {ALL_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {st.replace(/_/g, ' ')}
+            <option value="">All Statuses</option>
+            {STATUS_GUIDE_ITEMS.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
               </option>
             ))}
           </select>
@@ -271,146 +469,28 @@ export function ComplaintsQueuePage() {
           <Loader2 className="h-5 w-5 animate-spin text-command-600" />
           Loading triage queue...
         </div>
-      ) : viewMode === 'map' ? (
+      ) : effectiveViewMode === 'map' ? (
         <CommandGisMap
           wards={wards}
           complaints={complaints}
           onSelectComplaint={(cid) => navigate(`/complaints/${cid}`)}
         />
-      ) : complaints.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-sm font-bold text-slate-800">No complaints match your filters.</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Adjust status, category, or priority filters to inspect other tickets.
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="px-4 py-3">Ticket &amp; Channel</th>
-                  <th className="px-4 py-3">Priority</th>
-                  <th className="px-4 py-3">Incident &amp; Jurisdiction</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">SLA &amp; Team</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {complaints.map((c) => {
-                  const isSos = Boolean(c.is_sos_mode);
-                  const isCriticalFastTrack =
-                    isSos || c.priority_reason?.fast_track_tier === 'CRITICAL FAST-TRACK';
-                  return (
-                    <tr
-                      key={c.id}
-                      className={`transition ${
-                        isSos
-                          ? 'border-l-4 border-l-red-600 bg-red-50/75 hover:bg-red-50'
-                          : isCriticalFastTrack
-                            ? 'border-l-4 border-l-rose-500 bg-rose-50/45 hover:bg-rose-50/70'
-                            : c.is_overdue
-                              ? 'bg-rose-50/25 hover:bg-indigo-50/30'
-                              : 'hover:bg-indigo-50/30'
-                      }`}
-                    >
-                      <td className="px-4 py-3.5 align-top">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Link
-                            to={`/complaints/${c.id}`}
-                            className="font-mono text-xs font-extrabold text-command-700 hover:underline"
-                          >
-                            {c.ticket_no}
-                          </Link>
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                          {isSos ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
-                              <Siren className="h-3 w-3 animate-pulse" />
-                              SOS FAST-TRACK
-                            </span>
-                          ) : isCriticalFastTrack ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
-                              CRITICAL FAST-TRACK
-                            </span>
-                          ) : null}
-                          <ChannelBadge channel={c.channel} />
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3.5 align-top">
-                        <PriorityBadge
-                          band={c.priority_band}
-                          score={c.priority_score}
-                          isEmergency={c.is_emergency}
-                        />
-                        <div className="mt-1 text-[11px] font-semibold text-slate-500">
-                          Cat {c.category_code}
-                        </div>
-                      </td>
-
-                      <td className="max-w-md px-4 py-3.5 align-top">
-                        <Link
-                          to={`/complaints/${c.id}`}
-                          className="font-bold text-slate-900 hover:text-command-700"
-                        >
-                          {c.title}
-                        </Link>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3 w-3 text-slate-400" />
-                            {c.ward_number
-                              ? `Ward ${c.ward_number} (${c.ward_name})`
-                              : c.municipality_name || 'Unrouted'}
-                          </span>
-                          {c.subdivision_name && <span>• {c.subdivision_name}</span>}
-                        </div>
-                        {c.citizen_callback_phone && (
-                          <div className="mt-1.5">
-                            <a
-                              href={`tel:${c.citizen_callback_phone.replace(/[^+\d]/g, '')}`}
-                              className="inline-flex items-center gap-1 rounded-md bg-red-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-red-900 ring-1 ring-red-300 hover:bg-red-200"
-                            >
-                              <PhoneCall className="h-3 w-3" />
-                              Callback: {c.citizen_callback_phone}
-                            </a>
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3.5 align-top">
-                        <StatusBadge status={c.status} />
-                      </td>
-
-                      <td className="px-4 py-3.5 align-top">
-                        <SlaCountdown deadlineAt={c.deadline_at} status={c.status} />
-                        <div className="mt-1 text-[11px] text-slate-500">
-                          {c.assigned_team_name || 'Unassigned crew'}
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3.5 text-right align-top">
-                        <Link
-                          to={`/complaints/${c.id}`}
-                          className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm transition ${
-                            isSos
-                              ? 'bg-red-600 hover:bg-red-700'
-                              : 'bg-command-600 hover:bg-command-700'
-                          }`}
-                        >
-                          {isSos ? 'Dispatch SOS' : 'Triage'}
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      ) : effectiveViewMode === 'split' ? (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7">{renderQueueTable(true)}</div>
+          <div className="lg:col-span-5">
+            <div className="lg:sticky lg:top-6">
+              <CommandGisMap
+                wards={wards}
+                complaints={complaints}
+                onSelectComplaint={(cid) => navigate(`/complaints/${cid}`)}
+                heightClass="h-[620px]"
+              />
+            </div>
           </div>
         </div>
+      ) : (
+        renderQueueTable(false)
       )}
     </div>
   );
