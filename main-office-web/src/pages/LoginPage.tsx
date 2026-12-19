@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { LazyCivicScene } from '../components/vfx/WebGLErrorBoundary';
 import { RoleAccessDeniedError, useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
@@ -54,10 +55,17 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-command-950 via-slate-900 to-command-800 px-4 py-10">
-      <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-700/60 bg-white shadow-2xl md:grid-cols-5">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-command-950 via-slate-950 to-command-900 px-4 py-10">
+      {/* Lazy 3D Command-Center Radar Terrain & Incident Beacons */}
+      <LazyCivicScene variant="login" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-command-950/85 via-slate-950/35 to-command-950/65"
+      />
+
+      <div className="relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-indigo-400/25 bg-white shadow-2xl md:grid-cols-5">
         {/* Left Command Identity Panel */}
-        <div className="flex flex-col justify-between bg-command-950 p-8 text-white md:col-span-2">
+        <div className="flex flex-col justify-between bg-command-950/90 p-8 text-white backdrop-blur-md md:col-span-2">
           <div>
             <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-command-600 shadow-lg shadow-command-600/30">
               <Shield className="h-6 w-6 text-white" />

@@ -12,4 +12,20 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes('node_modules/three') ||
+            id.includes('node_modules/@react-three') ||
+            id.includes('node_modules/postprocessing') ||
+            id.includes('node_modules/troika')
+          ) {
+            return 'vfx-three';
+          }
+        },
+      },
+    },
+  },
 });

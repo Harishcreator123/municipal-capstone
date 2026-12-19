@@ -10,6 +10,7 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react';
+import { LazyCivicScene } from '../components/vfx/WebGLErrorBoundary';
 import { FieldRoleRestrictedError, useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
@@ -55,10 +56,17 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-field-950 via-slate-900 to-field-800 px-4 py-10">
-      <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-emerald-900/60 bg-white shadow-2xl md:grid-cols-5">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-field-950 via-slate-950 to-emerald-950 px-4 py-10">
+      {/* Lazy 3D Topographical Route Mesh, Ward Lines & Field Crew Nodes */}
+      <LazyCivicScene variant="login" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-field-950/85 via-slate-950/35 to-field-950/65"
+      />
+
+      <div className="relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-emerald-400/25 bg-white shadow-2xl md:grid-cols-5">
         {/* Left Field Ops Panel */}
-        <div className="flex flex-col justify-between bg-field-950 p-8 text-white md:col-span-2">
+        <div className="flex flex-col justify-between bg-field-950/90 p-8 text-white backdrop-blur-md md:col-span-2">
           <div>
             <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-field-600 shadow-lg shadow-emerald-900/40">
               <HardHat className="h-6 w-6 text-white" />

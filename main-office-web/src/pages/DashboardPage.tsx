@@ -26,6 +26,7 @@ import {
   formatTimeHHMM,
 } from '../components/Badges';
 import { EmergencyContactsPanel } from '../components/EmergencyContactsPanel';
+import { LazyCivicScene } from '../components/vfx/WebGLErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import type { DashboardAnalytics, Municipality, SlaEscalationResponse } from '../types/api';
@@ -182,97 +183,108 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      {/* Top Action Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Central Command Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Real-time municipal SLA telemetry, priority triage load, and subdivision office health.
-          </p>
+      {/* Top Command Action Header with Subtle Compact 3D Ambient Strip */}
+      <div className="relative rounded-3xl border border-slate-800 bg-gradient-to-r from-command-950 via-slate-900 to-indigo-950 px-6 py-5 shadow-lg">
+        {/* Inner clipped layer for 3D backdrop so header dropdown menus never clip */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <LazyCivicScene variant="dashboard-strip" className="opacity-75" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-command-950/90 via-slate-900/65 to-indigo-950/80"
+          />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {user?.role === 'SYSTEM_ADMIN' && municipalities.length > 0 && (
-            <select
-              value={selectedMuniId}
-              onChange={(e) => setSelectedMuniId(e.target.value ? Number(e.target.value) : '')}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm outline-none focus:border-command-600"
-            >
-              <option value="">Statewide (All Municipalities)</option>
-              {municipalities.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.code})
-                </option>
-              ))}
-            </select>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setContactsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 shadow-sm transition hover:bg-red-100"
-          >
-            <PhoneCall className="h-3.5 w-3.5 text-red-600" />
-            <span>Emergency Duty Contacts</span>
-            {pendingApprovals > 0 && (
-              <span className="ml-0.5 inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
-                {pendingApprovals} Pending
-              </span>
-            )}
-          </button>
-
-          {/* Subtle Auto-Polling Timestamp + Compact Icon Refresh */}
-          <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-medium text-slate-500 shadow-sm">
-            <span className="tabular-nums">Last checked: {formatTimeHHMM(lastCheckedAt)}</span>
-            <button
-              type="button"
-              onClick={() => loadDashboard({ silent: true })}
-              disabled={loading || refreshing}
-              title="Refresh dashboard telemetry now"
-              aria-label="Refresh dashboard"
-              className="rounded-lg p-1 text-slate-600 transition hover:bg-slate-100 hover:text-command-700 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading || refreshing ? 'animate-spin' : ''}`} />
-            </button>
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              Central Command Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-indigo-100/80">
+              Real-time municipal SLA telemetry, priority triage load, and subdivision office health.
+            </p>
           </div>
 
-          {/* Discreet Secondary Overflow Menu for Manual Escalation Scan */}
-          <div ref={overflowRef} className="relative">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {user?.role === 'SYSTEM_ADMIN' && municipalities.length > 0 && (
+              <select
+                value={selectedMuniId}
+                onChange={(e) => setSelectedMuniId(e.target.value ? Number(e.target.value) : '')}
+                className="rounded-xl border border-white/20 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md outline-none focus:border-indigo-400"
+              >
+                <option value="">Statewide (All Municipalities)</option>
+                {municipalities.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.code})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <button
               type="button"
-              onClick={() => setOverflowOpen((prev) => !prev)}
-              disabled={checkingSla}
-              title="More dashboard actions"
-              aria-label="More actions"
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+              onClick={() => setContactsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-2 text-xs font-bold text-red-100 shadow-sm backdrop-blur-md transition hover:bg-red-500/30"
             >
-              {checkingSla ? (
-                <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
-              ) : (
-                <MoreVertical className="h-4 w-4" />
+              <PhoneCall className="h-3.5 w-3.5 text-red-300" />
+              <span>Emergency Duty Contacts</span>
+              {pendingApprovals > 0 && (
+                <span className="ml-0.5 inline-flex items-center rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                  {pendingApprovals} Pending
+                </span>
               )}
             </button>
 
-            {overflowOpen && (
-              <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                <button
-                  type="button"
-                  onClick={handleRunEscalationScan}
-                  disabled={checkingSla}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-rose-50 hover:text-rose-800"
-                >
-                  <ShieldAlert className="h-4 w-4 text-rose-600" />
-                  <div>
-                    <div className="font-bold">Run Escalation Scan</div>
-                    <div className="text-[10px] font-normal text-slate-500">
-                      Log SLA breach alerts for overdue tickets
+            {/* Subtle Auto-Polling Timestamp + Compact Icon Refresh */}
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-medium text-indigo-100 shadow-sm backdrop-blur-md">
+              <span className="tabular-nums">Last checked: {formatTimeHHMM(lastCheckedAt)}</span>
+              <button
+                type="button"
+                onClick={() => loadDashboard({ silent: true })}
+                disabled={loading || refreshing}
+                title="Refresh dashboard telemetry now"
+                aria-label="Refresh dashboard"
+                className="rounded-lg p-1 text-indigo-100 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading || refreshing ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+
+            {/* Discreet Secondary Overflow Menu for Manual Escalation Scan */}
+            <div ref={overflowRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setOverflowOpen((prev) => !prev)}
+                disabled={checkingSla}
+                title="More dashboard actions"
+                aria-label="More actions"
+                className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/10 p-2 text-indigo-100 shadow-sm backdrop-blur-md transition hover:bg-white/20 hover:text-white disabled:opacity-50"
+              >
+                {checkingSla ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-rose-300" />
+                ) : (
+                  <MoreVertical className="h-4 w-4" />
+                )}
+              </button>
+
+              {overflowOpen && (
+                <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={handleRunEscalationScan}
+                    disabled={checkingSla}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-rose-50 hover:text-rose-800"
+                  >
+                    <ShieldAlert className="h-4 w-4 text-rose-600" />
+                    <div>
+                      <div className="font-bold">Run Escalation Scan</div>
+                      <div className="text-[10px] font-normal text-slate-500">
+                        Log SLA breach alerts for overdue tickets
+                      </div>
                     </div>
-                  </div>
-                </button>
-              </div>
-            )}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
