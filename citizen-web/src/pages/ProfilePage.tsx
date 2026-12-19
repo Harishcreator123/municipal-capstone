@@ -186,11 +186,11 @@ export function ProfilePage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       {/* Header Banner */}
-      <section className="rounded-3xl bg-gradient-to-br from-civic-900 via-civic-800 to-blue-900 p-6 text-white shadow-lg sm:p-8">
+      <section className="rounded-3xl border border-teal-300/20 bg-gradient-to-br from-[#0A1A22] via-[#0E222B] to-[#123842] p-6 text-white shadow-lg sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
-              <UserCircle2 className="h-8 w-8 text-sky-200" />
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur-md">
+              <UserCircle2 className="h-8 w-8 text-teal-200" />
             </div>
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight">{t('profilePageTitle')}</h1>
@@ -230,7 +230,7 @@ export function ProfilePage() {
         {/* Left 7 cols: Section 1 (Personal & Civic Profile) + Section 2 (Portal Password) */}
         <div className="space-y-6 lg:col-span-7">
           {/* Section 1: Personal & Civic Profile */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="calm-card p-6">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
               <Building2 className="h-4 w-4 text-civic-600" />
               {t('profileSec1Title')}
@@ -355,7 +355,7 @@ export function ProfilePage() {
           </section>
 
           {/* Section 2: Portal Password (This Website Only) */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="calm-card p-6">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
               <KeyRound className="h-4 w-4 text-civic-600" />
               {t('profileSec2Title')}
@@ -466,7 +466,7 @@ export function ProfilePage() {
 
         {/* Right 5 cols: Section 3 (Language, Alert Preferences & Quick Actions) */}
         <div className="space-y-6 lg:col-span-5">
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="calm-card p-6">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
               <Bell className="h-4 w-4 text-civic-600" />
               {t('profileSec3Title')}
@@ -531,7 +531,7 @@ export function ProfilePage() {
           </section>
 
           {/* Quick Actions */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="calm-card p-6">
             <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-600">
               {t('profileQuickActionsTitle')}
             </h2>

@@ -38,7 +38,7 @@ function AppShell() {
   const { t } = useLanguage();
   return (
     <BrowserRouter>
-      <div className="flex min-h-screen flex-col bg-slate-50">
+      <div className="flex min-h-screen flex-col bg-[#F2F6F7]">
         <Navbar />
         <main className="flex-1">
           <Routes>
@@ -81,7 +81,7 @@ function AppShell() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
-        <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500">
+        <footer className="border-t border-[#DCE6E9] bg-white py-5 text-center text-xs text-slate-500">
           {t('footerText')}
         </footer>
       </div>

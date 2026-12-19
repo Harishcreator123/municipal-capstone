@@ -141,8 +141,11 @@ export function ComplaintsQueuePage() {
   const renderQueueTable = (compact = false) => {
     if (complaints.length === 0) {
       return (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-sm font-bold text-slate-800">No complaints match your filters.</p>
+        <div className="calm-card p-12 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#C8DFEE] bg-[#EBF4FA] text-[#1D4E89]">
+            <List className="h-5 w-5" />
+          </div>
+          <p className="mt-3 text-sm font-bold text-[#0F1A26]">No complaints match your filters.</p>
           <p className="mt-1 text-xs text-slate-500">
             Adjust status, category, or priority filters to inspect other tickets.
           </p>
@@ -151,20 +154,20 @@ export function ComplaintsQueuePage() {
     }
 
     return (
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="calm-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="px-4 py-3">Ticket</th>
-                <th className="px-4 py-3">Priority</th>
-                <th className="px-4 py-3">Incident &amp; Jurisdiction</th>
-                {!compact && <th className="px-4 py-3">Status</th>}
-                <th className="px-4 py-3">SLA &amp; Team</th>
-                <th className="px-4 py-3 text-right">Action</th>
+              <tr className="border-b border-[#DCE3EC] bg-[#F6F8FB] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-4 py-3.5">Ticket</th>
+                <th className="px-4 py-3.5">Priority</th>
+                <th className="px-4 py-3.5">Incident &amp; Jurisdiction</th>
+                {!compact && <th className="px-4 py-3.5">Status</th>}
+                <th className="px-4 py-3.5">SLA &amp; Team</th>
+                <th className="px-4 py-3.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#EEF2F6]">
               {complaints.map((c) => {
                 const isSos = Boolean(c.is_sos_mode);
                 const isBlocked = c.status === 'BLOCKED';
@@ -174,21 +177,21 @@ export function ComplaintsQueuePage() {
                 return (
                   <tr
                     key={c.id}
-                    className={`transition ${
+                    className={`transition-colors duration-150 ${
                       isSos
-                        ? 'border-l-4 border-l-red-600 bg-red-50/75 hover:bg-red-50'
+                        ? 'border-l-4 border-l-[#CE8278] bg-[#FBF0EE]/70 hover:bg-[#FBF0EE]'
                         : isBlocked
-                          ? 'border-l-4 border-l-rose-600 bg-rose-50/50 hover:bg-rose-50/80'
+                          ? 'border-l-4 border-l-[#D4AA61] bg-[#FBF5E8]/55 hover:bg-[#FBF5E8]/90'
                           : isCriticalFastTrack
-                            ? 'border-l-4 border-l-rose-500 bg-rose-50/45 hover:bg-rose-50/70'
+                            ? 'border-l-4 border-l-[#CE8278]/80 bg-[#FBF0EE]/40 hover:bg-[#FBF0EE]/70'
                             : c.is_overdue
-                              ? 'bg-rose-50/25 hover:bg-indigo-50/30'
-                              : 'hover:bg-indigo-50/30'
+                              ? 'bg-[#FBF5E8]/35 hover:bg-[#EEF2F6]/60'
+                              : 'hover:bg-[#EEF2F6]/55'
                     }`}
                   >
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-4 py-4 align-top">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-extrabold text-slate-900">
+                        <span className="font-mono text-xs font-extrabold tabular-nums text-[#0F1A26]">
                           {c.ticket_no}
                         </span>
                         <button
@@ -196,10 +199,10 @@ export function ComplaintsQueuePage() {
                           onClick={() => handleCopyTicketNo(c.ticket_no)}
                           title={isCopied ? 'Copied!' : 'Copy Ticket ID'}
                           aria-label={`Copy ${c.ticket_no}`}
-                          className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-command-700"
+                          className="rounded p-1 text-slate-400 transition hover:bg-white hover:text-[#2E859E]"
                         >
                           {isCopied ? (
-                            <Check className="h-3 w-3 text-emerald-600" />
+                            <Check className="h-3 w-3 text-[#2D6A4F]" />
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
@@ -207,12 +210,12 @@ export function ComplaintsQueuePage() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1">
                         {isSos ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
-                            <Siren className="h-3 w-3 animate-pulse" />
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C9C4] bg-[#9A3D3D] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
+                            <Siren className="h-3 w-3" />
                             SOS FAST-TRACK
                           </span>
                         ) : isCriticalFastTrack ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C9C4] bg-[#FBF0EE] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#9A3D3D]">
                             CRITICAL FAST-TRACK
                           </span>
                         ) : null}
@@ -220,19 +223,19 @@ export function ComplaintsQueuePage() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-4 py-4 align-top">
                       <PriorityBadge
                         band={c.priority_band}
                         score={c.priority_score}
                         isEmergency={c.is_emergency}
                       />
-                      <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                      <div className="mt-1.5 text-[11px] font-semibold text-slate-500">
                         Cat {c.category_code}
                       </div>
                     </td>
 
-                    <td className="max-w-md px-4 py-3.5 align-top">
-                      <div className="font-bold text-slate-900">{c.title}</div>
+                    <td className="max-w-md px-4 py-4 align-top">
+                      <div className="font-bold text-[#0F1A26]">{c.title}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="h-3 w-3 text-slate-400" />
@@ -248,9 +251,9 @@ export function ComplaintsQueuePage() {
                           {isBlocked && (
                             <span
                               title={c.blocker_reason || 'Work order placed on hold by field crew'}
-                              className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#EAD6AE] bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#8A5A12]"
                             >
-                              <AlertOctagon className="h-3 w-3" />
+                              <AlertOctagon className="h-3 w-3 text-[#9A3D3D]" />
                               Field Hold Alert
                             </span>
                           )}
@@ -259,9 +262,9 @@ export function ComplaintsQueuePage() {
                       {isBlocked && c.blocker_reason && (
                         <div
                           title={c.blocker_reason}
-                          className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-900"
+                          className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-lg border border-[#EAD6AE] bg-[#FBF5E8] px-2.5 py-0.5 text-[11px] font-semibold text-[#8A5A12]"
                         >
-                          <AlertOctagon className="h-3 w-3 shrink-0 text-rose-600" />
+                          <AlertOctagon className="h-3 w-3 shrink-0 text-[#9A3D3D]" />
                           <span className="truncate">Hold: {c.blocker_reason}</span>
                         </div>
                       )}
@@ -269,7 +272,7 @@ export function ComplaintsQueuePage() {
                         <div className="mt-1.5">
                           <a
                             href={`tel:${c.citizen_callback_phone.replace(/[^+\d]/g, '')}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-red-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-red-900 ring-1 ring-red-300 hover:bg-red-200"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E8C9C4] bg-[#FBF0EE] px-2 py-0.5 font-mono text-[11px] font-bold text-[#9A3D3D] transition hover:bg-[#f5e1dd]"
                           >
                             <PhoneCall className="h-3 w-3" />
                             Callback: {c.citizen_callback_phone}
@@ -279,15 +282,15 @@ export function ComplaintsQueuePage() {
                     </td>
 
                     {!compact && (
-                      <td className="px-4 py-3.5 align-top">
+                      <td className="px-4 py-4 align-top">
                         <div className="flex flex-col items-start gap-1.5">
                           <StatusBadge status={c.status} />
                           {isBlocked && (
                             <span
                               title={c.blocker_reason || 'Work order placed on hold by field crew'}
-                              className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#EAD6AE] bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#8A5A12]"
                             >
-                              <AlertOctagon className="h-3 w-3" />
+                              <AlertOctagon className="h-3 w-3 text-[#9A3D3D]" />
                               Field Hold Alert
                             </span>
                           )}
@@ -295,20 +298,20 @@ export function ComplaintsQueuePage() {
                       </td>
                     )}
 
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-4 py-4 align-top">
                       <SlaCountdown deadlineAt={c.deadline_at} status={c.status} />
-                      <div className="mt-1 text-[11px] text-slate-500">
+                      <div className="mt-1.5 text-[11px] text-slate-500">
                         {c.assigned_team_name || 'Unassigned crew'}
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5 text-right align-top">
+                    <td className="px-4 py-4 text-right align-top">
                       <Link
                         to={`/complaints/${c.id}`}
-                        className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm transition ${
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-all duration-200 ${
                           isSos
-                            ? 'bg-red-600 hover:bg-red-700'
-                            : 'bg-command-600 hover:bg-command-700'
+                            ? 'bg-[#9A3D3D] hover:bg-[#823232]'
+                            : 'bg-[#2E859E] hover:bg-[#246C82]'
                         }`}
                       >
                         {isSos ? 'Dispatch SOS' : 'Triage'}
@@ -397,7 +400,7 @@ export function ComplaintsQueuePage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="calm-card p-4">
         <div className="grid gap-3 md:grid-cols-12">
           <form
             onSubmit={(e) => {

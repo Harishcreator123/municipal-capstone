@@ -1514,57 +1514,95 @@ export function SubmitComplaintPage() {
 
           <form onSubmit={handleSubmitStandard} className="space-y-6">
             {/* Step 1: Category (A–H), Subcategory, Optional Other Input, & Tailored Checklist */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="calm-card p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">{t('step1Title')}</h2>
+                <h2 className="text-base font-bold text-[#0E222B]">{t('step1Title')}</h2>
                 <span className="text-xs font-medium text-slate-500">{t('step1Hint')}</span>
               </div>
 
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {categories.map((cat) => {
                   const selected = cat.code === categoryCode;
                   const isCatH = cat.code === 'H';
                   const catName = isTamil ? cat.name_ta || cat.name : cat.name;
                   const catDesc = isTamil ? cat.description_ta || cat.description : cat.description;
+                  const calmCatTone: Record<
+                    string,
+                    { pill: string; activePill: string; activeCard: string }
+                  > = {
+                    A: {
+                      pill: 'bg-[#EBF4FA] text-[#1D4E89] border-[#C8DFEE]',
+                      activePill: 'bg-[#5B97B8] text-white border-[#5B97B8]',
+                      activeCard: 'border-[#5B97B8] bg-[#EBF4FA]/75 ring-2 ring-[#5B97B8]/25',
+                    },
+                    B: {
+                      pill: 'bg-[#EDF6F1] text-[#2D6A4F] border-[#C6E0D1]',
+                      activePill: 'bg-[#74A88B] text-white border-[#74A88B]',
+                      activeCard: 'border-[#74A88B] bg-[#EDF6F1]/75 ring-2 ring-[#74A88B]/25',
+                    },
+                    C: {
+                      pill: 'bg-[#EFF1F9] text-[#3F4E87] border-[#CED5EB]',
+                      activePill: 'bg-[#7382B5] text-white border-[#7382B5]',
+                      activeCard: 'border-[#7382B5] bg-[#EFF1F9]/75 ring-2 ring-[#7382B5]/25',
+                    },
+                    D: {
+                      pill: 'bg-[#E9F5F5] text-[#0F6B6E] border-[#C1E0E0]',
+                      activePill: 'bg-[#559EA0] text-white border-[#559EA0]',
+                      activeCard: 'border-[#559EA0] bg-[#E9F5F5]/75 ring-2 ring-[#559EA0]/25',
+                    },
+                    E: {
+                      pill: 'bg-[#F1F5EC] text-[#4A6633] border-[#CFDDBB]',
+                      activePill: 'bg-[#86A36D] text-white border-[#86A36D]',
+                      activeCard: 'border-[#86A36D] bg-[#F1F5EC]/75 ring-2 ring-[#86A36D]/25',
+                    },
+                    F: {
+                      pill: 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]',
+                      activePill: 'bg-[#D4AA61] text-white border-[#D4AA61]',
+                      activeCard: 'border-[#D4AA61] bg-[#FBF5E8]/75 ring-2 ring-[#D4AA61]/25',
+                    },
+                    G: {
+                      pill: 'bg-[#F4EFF9] text-[#5E477A] border-[#DACCE8]',
+                      activePill: 'bg-[#957DAD] text-white border-[#957DAD]',
+                      activeCard: 'border-[#957DAD] bg-[#F4EFF9]/75 ring-2 ring-[#957DAD]/25',
+                    },
+                    H: {
+                      pill: 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]',
+                      activePill: 'bg-[#CE8278] text-white border-[#CE8278]',
+                      activeCard: 'border-[#CE8278] bg-[#FBF0EE]/85 ring-2 ring-[#CE8278]/30',
+                    },
+                  };
+                  const tone = calmCatTone[cat.code] || calmCatTone.A;
                   return (
                     <button
                       key={cat.code}
                       type="button"
                       onClick={() => handleCategorySelect(cat.code)}
-                      className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition ${
+                      className={`flex flex-col items-start rounded-2xl border p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 ${
                         selected
-                          ? isCatH
-                            ? 'border-red-600 bg-red-50/80 ring-2 ring-red-600/25'
-                            : 'border-civic-600 bg-civic-50/70 ring-2 ring-civic-600/20'
+                          ? tone.activeCard
                           : isCatH
-                            ? 'border-red-200 bg-red-50/30 hover:border-red-400 hover:bg-red-50/60'
-                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                            ? 'border-[#E8C9C4] bg-[#FBF0EE]/45 hover:border-[#CE8278] hover:bg-[#FBF0EE]/75'
+                            : 'border-[#DCE6E9] bg-white hover:border-[#0F766E]/40 hover:bg-[#F2F6F7]/70'
                       }`}
                     >
                       <div className="flex w-full items-center justify-between">
                         <span
-                          className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-xs font-extrabold ${
-                            selected
-                              ? isCatH
-                                ? 'bg-red-600 text-white'
-                                : 'bg-civic-600 text-white'
-                              : isCatH
-                                ? 'bg-red-100 text-red-700'
-                                : 'bg-slate-100 text-slate-700'
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-full border text-xs font-extrabold ${
+                            selected ? tone.activePill : tone.pill
                           }`}
                         >
                           {cat.code}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                            isCatH ? 'text-red-700' : 'text-slate-500'
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${
+                            isCatH ? 'text-[#9A3D3D]' : 'text-slate-500'
                           }`}
                         >
                           {isCatH && <Flame className="h-3 w-3" />}
                           {t('slaShortPrefix')} {cat.default_sla_hours}h
                         </span>
                       </div>
-                      <div className="mt-2 text-sm font-bold text-slate-900">{catName}</div>
+                      <div className="mt-2.5 text-sm font-bold text-[#0E222B]">{catName}</div>
                       <div className="mt-1 line-clamp-2 text-xs text-slate-500">{catDesc}</div>
                     </button>
                   );

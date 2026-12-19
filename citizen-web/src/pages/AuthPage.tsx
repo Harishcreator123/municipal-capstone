@@ -288,18 +288,18 @@ export function AuthPage() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-5xl items-center justify-center px-4 py-10 sm:px-6">
-      <div className="grid w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl md:grid-cols-5">
+      <div className="grid w-full overflow-hidden rounded-3xl border border-[#DCE6E9] bg-white shadow-calm md:grid-cols-5">
         {/* Left Info Panel with Lazy 3D Holographic Civic-Globe / Shield Backdrop */}
-        <div className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-emerald-950 to-civic-900 p-8 text-white md:col-span-2">
+        <div className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0A1A22] via-[#0E222B] to-[#133540] p-8 text-white md:col-span-2">
           <LazyCivicScene variant="auth" />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/75 via-emerald-950/45 to-slate-950/85"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0A1A22]/78 via-[#0E222B]/46 to-[#0A1A22]/85"
           />
 
           <div className="relative z-10">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-300/25 bg-white/10 backdrop-blur-md">
-              <ShieldCheck className="h-6 w-6 text-teal-300" />
+            <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 backdrop-blur-md">
+              <ShieldCheck className="h-6 w-6 text-teal-200" />
             </div>
             <div className="mt-4 text-[11px] font-bold uppercase tracking-wider text-teal-200">
               {t('brandFull')}
@@ -307,17 +307,17 @@ export function AuthPage() {
             <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-white drop-shadow-sm">
               {t('authTitle')}
             </h1>
-            <p className="mt-3 text-sm leading-relaxed text-emerald-50/90">{t('authSubtitle')}</p>
+            <p className="mt-3 text-sm leading-relaxed text-teal-50/90">{t('authSubtitle')}</p>
           </div>
 
           {isLocalDevHost ? (
-            <div className="relative z-10 mt-8 rounded-2xl border border-emerald-300/25 bg-slate-950/55 p-4 shadow-lg backdrop-blur-md">
+            <div className="relative z-10 mt-8 rounded-2xl border border-white/15 bg-white/10 p-4 shadow-lg backdrop-blur-md">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-200">
                 <Sparkles className="h-4 w-4" />
                 {t('authDemoHeading')}
               </div>
-              <p className="mt-1.5 text-xs text-emerald-50/90">{t('authDemoSub')}</p>
-              <div className="mt-2 rounded-lg bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-teal-100">
+              <p className="mt-1.5 text-xs text-teal-50/90">{t('authDemoSub')}</p>
+              <div className="mt-2 rounded-lg bg-[#0A1A22]/60 px-3 py-2 font-mono text-[11px] text-teal-100">
                 <div>Email: citizen@municipal.gov.in</div>
                 <div>Pass: Password@123</div>
               </div>
@@ -325,19 +325,19 @@ export function AuthPage() {
                 type="button"
                 onClick={handleDemoLogin}
                 disabled={busy || googleBusy}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-950 shadow transition hover:bg-emerald-50 disabled:opacity-60"
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#0E222B] shadow transition-all duration-200 hover:bg-[#ECF6F6] disabled:opacity-60"
               >
-                <Sparkles className="h-4 w-4 text-emerald-700" />
+                <Sparkles className="h-4 w-4 text-[#0F766E]" />
                 {busy ? t('authSigningIn') : t('authDemoButton')}
               </button>
             </div>
           ) : (
-            <div className="relative z-10 mt-8 rounded-2xl border border-emerald-300/25 bg-slate-950/55 p-4 shadow-lg backdrop-blur-md">
+            <div className="relative z-10 mt-8 rounded-2xl border border-white/15 bg-white/10 p-4 shadow-lg backdrop-blur-md">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal-200">
                 <MailCheck className="h-4 w-4" />
                 {t('authLiveSecurityHeading')}
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-emerald-50/90">
+              <p className="mt-1.5 text-xs leading-relaxed text-teal-50/90">
                 {t('authLiveSecurityBody')}
               </p>
             </div>

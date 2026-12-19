@@ -18,6 +18,14 @@ interface LiveQueueCounts {
   pendingVerification: number;
 }
 
+function getInitials(name: string | null | undefined): string {
+  if (!name) return 'MO';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'MO';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function CommandLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -47,7 +55,11 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onAnalyticsUpdated = (evt: Event) => {
       const detail = (evt as CustomEvent<{ urgent?: number; pending_verification?: number }>).detail;
-      if (detail && typeof detail.urgent === 'number' && typeof detail.pending_verification === 'number') {
+      if (
+        detail &&
+        typeof detail.urgent === 'number' &&
+        typeof detail.pending_verification === 'number'
+      ) {
         setCounts({
           urgent: detail.urgent,
           pendingVerification: detail.pending_verification,
@@ -74,72 +86,72 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
     location.pathname.startsWith('/complaints') && !isUrgentSubActive && !isOfficeCheckSubActive;
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+    `flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 ${
       isActive
-        ? 'bg-command-600 text-white shadow-sm'
-        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+        ? 'border-[#2E859E]/45 bg-[#2E859E]/20 text-white shadow-sm'
+        : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
     }`;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-command-950 text-white">
+    <div className="flex h-full flex-col bg-[#0F1A26] text-white">
       {/* Brand */}
-      <div className="flex h-16 items-center gap-3 border-b border-slate-800/80 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-command-600 shadow-lg shadow-command-600/30">
-          <Shield className="h-5 w-5 text-white" />
+      <div className="relative flex h-16 items-center gap-3 border-b border-white/10 px-5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#2E859E]/40 bg-[#2E859E]/25 text-sky-200 shadow-sm">
+          <Shield className="h-5 w-5" />
         </div>
-        <div className="leading-tight">
+        <div className="min-w-0 leading-tight">
           <div className="text-xs font-extrabold tracking-tight text-white">
-            Multi-Portal Municipal <span className="text-indigo-400">Routing System</span>
+            Multi-Portal Municipal <span className="text-[#7CC4D8]">Routing System</span>
           </div>
           <div className="text-[11px] font-medium text-slate-400">Main Office Control Center</div>
         </div>
       </div>
 
       {/* Streamlined Navigation */}
-      <nav className="flex-1 space-y-1.5 px-3 py-5">
-        <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+      <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
+        <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400/80">
           Operations
         </div>
         <NavLink to="/" end className={navClass} onClick={() => setSidebarOpen(false)}>
-          <LayoutDashboard className="h-4 w-4" />
-          Central Command
+          <LayoutDashboard className="h-4 w-4 shrink-0 text-[#7CC4D8]" />
+          <span>Central Command</span>
         </NavLink>
 
         <div className="space-y-1">
           <Link
             to="/complaints"
             onClick={() => setSidebarOpen(false)}
-            className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+            className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 ${
               isPrimaryQueueActive
-                ? 'bg-command-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                ? 'border-[#2E859E]/45 bg-[#2E859E]/20 text-white shadow-sm'
+                : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
             }`}
           >
-            <ListChecks className="h-4 w-4" />
-            Priority Triage &amp; GIS
+            <ListChecks className="h-4 w-4 shrink-0 text-[#7CC4D8]" />
+            <span>Priority Triage &amp; GIS</span>
           </Link>
 
-          {/* Indented Quick-Filter Sub-Items with Live Analytics Counts */}
-          <div className="ml-4 space-y-1 border-l border-slate-800 pl-3 pt-0.5">
+          {/* Indented Quick-Filter Sub-Items with Calm Live Analytics Counts */}
+          <div className="ml-4 space-y-1 border-l border-white/10 pl-3 pt-0.5">
             <Link
               to="/complaints?priority_band=URGENT"
               onClick={() => setSidebarOpen(false)}
-              className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all duration-200 ${
                 isUrgentSubActive
-                  ? 'bg-rose-600/25 text-rose-200 ring-1 ring-rose-500/40'
-                  : 'text-rose-300/90 hover:bg-rose-950/60 hover:text-rose-200'
+                  ? 'border-[#CE8278]/50 bg-[#CE8278]/20 text-[#F7D7D3]'
+                  : 'border-transparent text-[#E6B3AC] hover:bg-white/5 hover:text-white'
               }`}
             >
               <span className="inline-flex items-center gap-2">
-                <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                <AlertTriangle className="h-3.5 w-3.5 text-[#CE8278]" />
                 Urgent
               </span>
               {counts != null && (
                 <span
                   className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
                     counts.urgent > 0
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-[#CE8278]/30 text-[#FCE7E4] ring-1 ring-[#CE8278]/45'
+                      : 'bg-white/5 text-slate-400'
                   }`}
                 >
                   {counts.urgent}
@@ -150,22 +162,22 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
             <Link
               to="/complaints?status=PENDING_VERIFICATION"
               onClick={() => setSidebarOpen(false)}
-              className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all duration-200 ${
                 isOfficeCheckSubActive
-                  ? 'bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/40'
-                  : 'text-amber-300/90 hover:bg-amber-950/60 hover:text-amber-200'
+                  ? 'border-[#D4AA61]/50 bg-[#D4AA61]/20 text-[#FBF0D9]'
+                  : 'border-transparent text-[#E5C68E] hover:bg-white/5 hover:text-white'
               }`}
             >
               <span className="inline-flex items-center gap-2">
-                <CheckSquare className="h-3.5 w-3.5 text-amber-400" />
+                <CheckSquare className="h-3.5 w-3.5 text-[#D4AA61]" />
                 Office Check
               </span>
               {counts != null && (
                 <span
                   className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
                     counts.pendingVerification > 0
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-[#D4AA61]/30 text-[#FBF0D9] ring-1 ring-[#D4AA61]/45'
+                      : 'bg-white/5 text-slate-400'
                   }`}
                 >
                   {counts.pendingVerification}
@@ -176,23 +188,32 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      {/* Active Officer Footer */}
+      {/* Active Officer Footer — Clean 2-Line Stacked Profile Card (Zero Name Truncation) */}
       {user && (
-        <div className="border-t border-slate-800/80 p-4">
-          <div className="rounded-xl bg-slate-900/90 p-3 ring-1 ring-slate-800">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate text-xs font-bold text-white">{user.full_name}</div>
-                <div className="truncate text-[11px] text-slate-400">{user.email}</div>
+        <div className="border-t border-white/10 p-4">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#2E859E]/45 bg-[#2E859E]/25 text-xs font-extrabold text-sky-100">
+                {getInitials(user.full_name)}
               </div>
-              <span className="shrink-0 rounded-md bg-indigo-500/20 px-2 py-0.5 text-[10px] font-extrabold text-indigo-300 ring-1 ring-indigo-500/30">
-                {user.role}
-              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold leading-snug text-white">
+                  {user.full_name}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-md border border-[#2E859E]/40 bg-[#2E859E]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#9ED4E3]">
+                    {user.role.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <div className="mt-1 truncate text-[11px] text-slate-400" title={user.email}>
+                  {user.email}
+                </div>
+              </div>
             </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-rose-600 hover:text-white"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-slate-200 transition-all duration-200 hover:border-[#CE8278]/50 hover:bg-[#9A3D3D]/35 hover:text-white"
             >
               <LogOut className="h-3.5 w-3.5" />
               Sign Out
@@ -204,9 +225,9 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">
+    <div className="flex min-h-screen bg-[#EEF2F6]">
+      {/* Desktop Sidebar (256px / w-64) */}
+      <aside className="hidden w-64 shrink-0 border-r border-slate-800/40 lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
@@ -214,14 +235,14 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#0F1A26]/65 backdrop-blur-sm"
             onClick={() => setSidebarOpen(false)}
           />
-          <div className="relative z-10 w-64 max-w-[80vw]">
+          <div className="relative z-10 w-64 max-w-[82vw]">
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="absolute right-3 top-4 z-20 rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
               aria-label="Close sidebar"
             >
               <X className="h-5 w-5" />
@@ -234,21 +255,30 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="rounded-lg p-2 text-slate-700 hover:bg-slate-100"
-            aria-label="Open menu"
+        <header className="relative sticky top-0 z-30 bg-[#0F1A26] text-white shadow-sm lg:hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden select-none"
           >
-            <Menu className="h-5 w-5" />
-          </button>
-          <span className="truncate text-xs font-extrabold text-slate-900">
-            Multi-Portal Municipal Routing System
-          </span>
-          <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-            {user?.role}
-          </span>
+            <div className="calm-command-sheen absolute -inset-y-4 left-0 w-36" />
+            <div className="calm-accent-strip absolute inset-x-0 bottom-0 h-[2px] opacity-85" />
+          </div>
+          <div className="relative z-10 flex h-14 items-center justify-between px-4">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-100 hover:bg-white/10"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <span className="truncate text-xs font-extrabold text-white">
+              Multi-Portal Municipal Routing System
+            </span>
+            <span className="rounded-lg border border-[#2E859E]/40 bg-[#2E859E]/20 px-2 py-0.5 text-[10px] font-bold text-[#9ED4E3]">
+              {user?.role}
+            </span>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>

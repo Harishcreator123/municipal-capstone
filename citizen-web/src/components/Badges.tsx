@@ -3,22 +3,23 @@ import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { useLanguage, type TranslationKey } from '../context/LanguageContext';
 import type { PriorityBand } from '../types/api';
 
+/* Harmonious Calm Multi-Color Status Pills (WCAG AA+ contrast >= 4.5:1) */
 const STATUS_STYLE_CLASSES: Record<string, string> = {
-  SUBMITTED: 'bg-sky-50 text-sky-700 border-sky-200',
-  UNDER_REVIEW: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  ASSIGNED: 'bg-blue-50 text-blue-700 border-blue-200',
-  ACCEPTED: 'bg-cyan-50 text-cyan-800 border-cyan-200',
-  IN_PROGRESS: 'bg-violet-50 text-violet-700 border-violet-200',
-  BLOCKED: 'bg-rose-50 text-rose-700 border-rose-200',
-  PENDING_VERIFICATION: 'bg-amber-50 text-amber-800 border-amber-200',
-  RETURNED_FOR_REWORK: 'bg-orange-50 text-orange-800 border-orange-200',
-  VERIFIED: 'bg-teal-50 text-teal-800 border-teal-200',
+  SUBMITTED: 'bg-[#EBF4FA] text-[#1D4E89] border-[#C8DFEE]',
+  UNDER_REVIEW: 'bg-[#EFF1F9] text-[#3F4E87] border-[#CED5EB]',
+  ASSIGNED: 'bg-[#EBF4FA] text-[#1D4E89] border-[#C8DFEE]',
+  ACCEPTED: 'bg-[#E9F5F5] text-[#0F6B6E] border-[#C1E0E0]',
+  IN_PROGRESS: 'bg-[#EFF1F9] text-[#3F4E87] border-[#CED5EB]',
+  BLOCKED: 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]',
+  PENDING_VERIFICATION: 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]',
+  RETURNED_FOR_REWORK: 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]',
+  VERIFIED: 'bg-[#E9F5F5] text-[#0F6B6E] border-[#C1E0E0]',
   AWAITING_CITIZEN_CONFIRMATION:
-    'bg-emerald-50 text-emerald-800 border-emerald-300 ring-1 ring-emerald-200',
-  CLOSED: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-  REOPENED: 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200',
-  CANCELLED: 'bg-slate-100 text-slate-600 border-slate-300',
-  DUPLICATE_LINKED: 'bg-slate-100 text-slate-700 border-slate-300',
+    'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE] ring-1 ring-[#EAD6AE]/60',
+  CLOSED: 'bg-[#EDF6F1] text-[#2D6A4F] border-[#C6E0D1]',
+  REOPENED: 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]',
+  CANCELLED: 'bg-[#F2F6F7] text-slate-600 border-[#DCE6E9]',
+  DUPLICATE_LINKED: 'bg-[#F4EFF9] text-[#5E477A] border-[#DACCE8]',
 };
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
@@ -48,14 +49,14 @@ const PRIORITY_KEYS: Record<string, TranslationKey> = {
 
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useLanguage();
-  const classes = STATUS_STYLE_CLASSES[status] || 'bg-slate-100 text-slate-700 border-slate-200';
+  const classes = STATUS_STYLE_CLASSES[status] || 'bg-[#F2F6F7] text-slate-700 border-[#DCE6E9]';
   const key = STATUS_KEYS[status];
   const label = key ? t(key) : status.replace(/_/g, ' ');
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${classes}`}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
+      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
       {label}
     </span>
   );
@@ -76,22 +77,22 @@ export function PriorityBadge({
   const isMedium = normalized === 'MEDIUM' || normalized === 'HIGH';
 
   const classes = isUrgent
-    ? 'bg-red-600 text-white border-red-700 shadow-sm'
+    ? 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]'
     : isMedium
-      ? 'bg-amber-100 text-amber-900 border-amber-300'
-      : 'bg-slate-100 text-slate-700 border-slate-300';
+      ? 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]'
+      : 'bg-[#EDF6F1] text-[#2D6A4F] border-[#C6E0D1]';
 
   const key = PRIORITY_KEYS[normalized];
   const displayLabel = key ? t(key) : normalized;
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold tracking-wide ${classes}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold tracking-wide tabular-nums ${classes}`}
     >
       {isUrgent && <AlertTriangle className="h-3 w-3" />}
       <span>{displayLabel}</span>
       {typeof score === 'number' && (
-        <span className="ml-0.5 font-mono text-[11px] opacity-90">({score.toFixed(0)})</span>
+        <span className="ml-0.5 font-mono text-[11px] opacity-85">({score.toFixed(0)})</span>
       )}
     </span>
   );
@@ -114,7 +115,7 @@ export function SlaCountdown({
 
   if (status === 'CLOSED') {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2D6A4F]">
         <CheckCircle2 className="h-3.5 w-3.5" />
         {t('slaResolvedClosed')}
       </span>
@@ -148,7 +149,7 @@ export function SlaCountdown({
 
   if (diffMs < 0) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 tabular-nums">
+      <span className="inline-flex items-center gap-1 rounded-lg border border-[#E8C9C4] bg-[#FBF0EE] px-2.5 py-0.5 text-xs font-semibold text-[#9A3D3D] tabular-nums">
         <AlertTriangle className="h-3.5 w-3.5" />
         {t('slaOverduePrefix')} {formatted}
       </span>
@@ -158,10 +159,10 @@ export function SlaCountdown({
   const isSoon = diffMs < 6 * 3600 * 1000;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
+      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
         isSoon
-          ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-          : 'bg-slate-100 text-slate-700'
+          ? 'border-[#EAD6AE] bg-[#FBF5E8] text-[#8A5A12]'
+          : 'border-[#DCE6E9] bg-[#F2F6F7] text-slate-700'
       }`}
     >
       <Clock className="h-3.5 w-3.5" />

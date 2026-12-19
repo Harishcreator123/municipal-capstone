@@ -507,10 +507,10 @@ export function TaskExecutionPage() {
         </button>
       </div>
 
-      {/* LOCAL_TEAM Mobile-First Quick Action Bar (Large Tap Targets) */}
+      {/* LOCAL_TEAM Mobile-First Quick Action Bar (Large min-h-[44px] Tap Targets) */}
       {isLocalTeam && (
-        <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
-          <div className="mb-2.5 text-[11px] font-extrabold uppercase tracking-wider text-field-800">
+        <section className="calm-card p-4">
+          <div className="mb-2.5 text-[11px] font-extrabold uppercase tracking-wider text-[#158068]">
             Field Crew Quick Actions
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -519,18 +519,18 @@ export function TaskExecutionPage() {
                 href={mapsDirectionsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-3 text-xs font-extrabold text-emerald-900 shadow-sm hover:bg-emerald-100"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#C6E0D1] bg-[#EDF6F1] px-3 py-2.5 text-xs font-extrabold text-[#2D6A4F] shadow-sm transition hover:bg-[#dfefe6]"
               >
-                <Navigation className="h-4 w-4 text-emerald-700" />
+                <Navigation className="h-4 w-4 text-[#2D6A4F]" />
                 Google Maps Directions
               </a>
             )}
             {callbackPhone && (
               <a
                 href={`tel:${callbackPhone.replace(/[^+\d]/g, '')}`}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-3 text-xs font-extrabold text-red-900 shadow-sm hover:bg-red-100"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E8C9C4] bg-[#FBF0EE] px-3 py-2.5 text-xs font-extrabold text-[#9A3D3D] shadow-sm transition hover:bg-[#f5e1dd]"
               >
-                <PhoneCall className="h-4 w-4 text-red-600" />
+                <PhoneCall className="h-4 w-4 text-[#9A3D3D]" />
                 Call Citizen
               </a>
             )}
@@ -539,7 +539,7 @@ export function TaskExecutionPage() {
                 type="button"
                 disabled={updatingStatus}
                 onClick={() => executeTransition(acceptTransition)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-field-600 px-3 py-3 text-xs font-extrabold text-white shadow-sm hover:bg-field-700 disabled:opacity-60"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#158068] px-3 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0D9488] disabled:opacity-60"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 Accept Task
@@ -548,9 +548,9 @@ export function TaskExecutionPage() {
             <a
               href="#proof-upload"
               onClick={() => setUploadStage('COMPLETION')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-3 text-xs font-extrabold text-indigo-900 shadow-sm hover:bg-indigo-100"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#CED5EB] bg-[#EFF1F9] px-3 py-2.5 text-xs font-extrabold text-[#3F4E87] shadow-sm transition hover:bg-[#e4e8f5]"
             >
-              <Camera className="h-4 w-4 text-indigo-700" />
+              <Camera className="h-4 w-4 text-[#3F4E87]" />
               Upload Completion Photo
             </a>
           </div>
@@ -614,20 +614,20 @@ export function TaskExecutionPage() {
         </section>
       )}
 
-      {/* Active Field Hold Banner (when status === BLOCKED) */}
+      {/* Active Field Hold Banner (Calm Amber-Sand Notice when status === BLOCKED) */}
       {detail.status === 'BLOCKED' && (
-        <div className="flex items-start gap-3.5 rounded-2xl border-2 border-rose-400 bg-rose-50 p-5 text-rose-950 shadow-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white">
+        <div className="flex items-start gap-3.5 rounded-2xl border border-[#EAD6AE] bg-[#FBF5E8] p-5 text-[#8A5A12] shadow-calm">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#EAD6AE] bg-white text-[#8A5A12]">
             <PauseCircle className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-extrabold uppercase tracking-wide text-rose-900">
+            <div className="text-sm font-extrabold uppercase tracking-wide text-[#8A5A12]">
               Field Hold Active — Main Office Alerted
             </div>
-            <p className="mt-1 text-sm font-bold text-rose-950">
+            <p className="mt-1 text-sm font-bold text-[#0D2420]">
               {detail.blocker_reason || 'External field dependency hold recorded.'}
             </p>
-            <p className="mt-1 text-xs text-rose-800">
+            <p className="mt-1 text-xs text-[#8A5A12]">
               Once the dependency is cleared, click <strong>Move to In Progress</strong> below to
               resume field work.
             </p>
@@ -637,20 +637,20 @@ export function TaskExecutionPage() {
 
       {/* Main Office Rework Remarks Banner */}
       {detail.status === 'RETURNED_FOR_REWORK' && (
-        <div className="flex items-start gap-3.5 rounded-2xl border-2 border-orange-400 bg-orange-50 p-5 text-orange-950 shadow-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white">
+        <div className="flex items-start gap-3.5 rounded-2xl border border-[#E8C9C4] bg-[#FBF0EE] p-5 text-[#9A3D3D] shadow-calm">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E8C9C4] bg-white text-[#9A3D3D]">
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-extrabold uppercase tracking-wide text-orange-900">
+            <div className="text-sm font-extrabold uppercase tracking-wide text-[#9A3D3D]">
               Returned for Rework by Main Office
             </div>
-            <p className="mt-1 text-sm font-semibold text-orange-950">
+            <p className="mt-1 text-sm font-semibold text-[#0D2420]">
               {latestReworkReport?.review_remarks ||
                 latestReworkHistory?.reason ||
                 'Main Office requested additional field work or clearer completion proof before verification.'}
             </p>
-            <p className="mt-1 text-xs text-orange-800">
+            <p className="mt-1 text-xs text-[#9A3D3D]">
               Click <strong>Move to In Progress</strong> below, complete the required fix, upload
               updated proof, and resubmit your Completion Report.
             </p>
@@ -677,7 +677,7 @@ export function TaskExecutionPage() {
       )}
 
       {/* Work Order Header, Subdivision Crew Dispatch Card, & Field Execution Actions */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="calm-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
@@ -725,15 +725,15 @@ export function TaskExecutionPage() {
           </div>
         </div>
 
-        {/* Assign / Dispatch Local Field Crew Card (SUBDIVISION ONLY — hidden for LOCAL_TEAM) */}
+        {/* Assign / Dispatch Local Field Crew Card (SUBDIVISION ONLY — Calm Slate-Indigo Tint) */}
         {isSubdivisionSupervisor && (
-          <div className="mt-6 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
+          <div className="mt-6 rounded-2xl border border-[#CED5EB] bg-[#EFF1F9]/65 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-950">
-                <Users className="h-4 w-4 text-indigo-600" />
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#3F4E87]">
+                <Users className="h-4 w-4 text-[#3F4E87]" />
                 Assign / Dispatch Local Field Crew
               </div>
-              <span className="text-[11px] font-semibold text-indigo-800">
+              <span className="text-[11px] font-semibold text-[#3F4E87]">
                 Current Crew: <strong>{detail.assigned_team_name || 'Not assigned yet'}</strong>
               </span>
             </div>
@@ -810,7 +810,7 @@ export function TaskExecutionPage() {
         )}
 
         {/* Field Execution Actions */}
-        <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+        <div className="mt-5 rounded-2xl border border-[#C6E0D1] bg-[#EDF6F1]/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-field-900">
               <GitBranch className="h-4 w-4 text-field-600" />

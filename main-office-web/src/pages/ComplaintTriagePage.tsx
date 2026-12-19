@@ -767,26 +767,26 @@ export function ComplaintTriagePage() {
         </section>
       )}
 
-      {/* Field Hold Alert Banner when BLOCKED by Subdivision / Local Crew */}
+      {/* Field Hold Alert Banner when BLOCKED by Subdivision / Local Crew (Calm Warm Sand / Soft Coral) */}
       {detail.status === 'BLOCKED' && (
-        <section className="rounded-3xl border-2 border-rose-400 bg-rose-50 p-5 shadow-sm">
+        <section className="rounded-2xl border border-[#EAD6AE] bg-[#FBF5E8] p-5 shadow-calm">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-600 text-white">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E8C9C4] bg-[#FBF0EE] text-[#9A3D3D]">
               <AlertOctagon className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-white">
+                <span className="rounded-full border border-[#E8C9C4] bg-[#FBF0EE] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#9A3D3D]">
                   Field Hold Alert
                 </span>
-                <span className="text-xs font-bold text-rose-900">
+                <span className="text-xs font-bold text-[#8A5A12]">
                   Subdivision work order is currently on hold
                 </span>
               </div>
-              <p className="mt-1.5 text-sm font-bold text-rose-950">
+              <p className="mt-1.5 text-sm font-bold text-[#0F1A26]">
                 {activeBlockerReason || 'Hold reason recorded in status history below.'}
               </p>
-              <p className="mt-1 text-xs text-rose-800">
+              <p className="mt-1 text-xs text-[#8A5A12]">
                 Coordinate external clearance or reassign this ticket to another equipped crew using the panel on the right.
               </p>
             </div>
@@ -795,7 +795,7 @@ export function ComplaintTriagePage() {
       )}
 
       {/* Incident Header Card */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="calm-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
@@ -1207,106 +1207,107 @@ export function ComplaintTriagePage() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left 7 Cols: DAA Breakdown, Duplicate Cluster, Checklist, Media, Timelines */}
         <div className="space-y-6 lg:col-span-7">
-          {/* Transparent DAA Priority Breakdown */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          {/* Transparent DAA Priority Breakdown — Calm Color-Coded Sub-Cards */}
+          <section className="calm-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                <Sparkles className="h-4 w-4 text-command-600" />
-                DAA Priority Score Explanation ({detail.priority_score}/100)
+              <h2 className="flex items-center gap-2 text-base font-bold text-[#0F1A26]">
+                <Sparkles className="h-4 w-4 text-[#2E859E]" />
+                DAA Priority Score Explanation (
+                <span className="tabular-nums">{detail.priority_score}</span>/100)
               </h2>
               {reason.subcategory_severity != null && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                <span className="rounded-full border border-[#C8DFEE] bg-[#EBF4FA] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#1D4E89]">
                   Severity {reason.subcategory_severity}/5
                 </span>
               )}
             </div>
 
             {reason.emergency_reason && (
-              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-800">
+              <div className="mt-3 rounded-xl border border-[#E8C9C4] bg-[#FBF0EE] px-3.5 py-2.5 text-xs font-bold text-[#9A3D3D]">
                 Emergency Override: {reason.emergency_reason}
               </div>
             )}
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <div className="text-[11px] font-medium text-slate-500">Severity Base</div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
+              <div className="rounded-xl border border-[#C8DFEE] bg-[#EBF4FA]/75 p-3">
+                <div className="text-[11px] font-semibold text-[#1D4E89]">Severity Base</div>
+                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#1D4E89]">
                   +{daaSeverityBase}
                 </div>
               </div>
-              <div className="rounded-xl bg-red-50/70 p-3">
-                <div className="text-[11px] font-medium text-red-700">Emergency Triggers</div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-red-800">
+              <div className="rounded-xl border border-[#E8C9C4] bg-[#FBF0EE]/80 p-3">
+                <div className="text-[11px] font-semibold text-[#9A3D3D]">Emergency Triggers</div>
+                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#9A3D3D]">
                   +{daaEmergencyTriggers}
                 </div>
               </div>
-              <div className="rounded-xl bg-amber-50/70 p-3">
-                <div className="text-[11px] font-medium text-amber-800">Proximity / Risk</div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-amber-900">
+              <div className="rounded-xl border border-[#EAD6AE] bg-[#FBF5E8]/80 p-3">
+                <div className="text-[11px] font-semibold text-[#8A5A12]">Proximity / Risk</div>
+                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#8A5A12]">
                   +{daaProximityRisk}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <div className="text-[11px] font-medium text-slate-500">Urgent Keywords</div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
+              <div className="rounded-xl border border-[#CED5EB] bg-[#EFF1F9]/80 p-3">
+                <div className="text-[11px] font-semibold text-[#3F4E87]">Urgent Keywords</div>
+                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#3F4E87]">
                   +{daaKeywordScore}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500">
+              <div className="rounded-xl border border-[#DACCE8] bg-[#F4EFF9]/80 p-3">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-[#5E477A]">
                   <span>Duplicate Boost</span>
                   {reason.duplicate_boost_capped && (
-                    <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-extrabold text-amber-900">
+                    <span className="rounded bg-[#EAD6AE]/70 px-1 py-0.5 text-[9px] font-extrabold text-[#8A5A12]">
                       Capped
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
+                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#5E477A]">
                   +{daaDuplicateBoost}
                 </div>
               </div>
-              <div className="rounded-xl bg-rose-50/70 p-3">
-                <div className="text-[11px] font-medium text-rose-700">Urgent Floor / Boost</div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-rose-900">
+              <div className="rounded-xl border border-[#C1E0E0] bg-[#E9F5F5]/80 p-3">
+                <div className="text-[11px] font-semibold text-[#0F6B6E]">Urgent Floor / Boost</div>
+                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#0F6B6E]">
                   +{daaUrgentFloorBoost}
                 </div>
               </div>
             </div>
 
             {/* Transparent Arithmetic Summation Bar */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE3EC] bg-[#F6F8FB] px-3.5 py-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
                 <span className="font-bold text-slate-500">Score Formula:</span>
                 {daaAddends.length > 0 ? (
-                  <span className="font-mono font-semibold text-slate-800">
+                  <span className="font-mono font-semibold tabular-nums text-[#0F1A26]">
                     {daaAddends.map((p) => `${p.value} (${p.label})`).join(' + ')} ={' '}
                     {daaCappedAt100 ? (
                       <>
-                        {daaPreCapSum} → <strong className="text-command-800">100/100 (Capped at 100)</strong>
+                        {daaPreCapSum} → <strong className="text-[#2E859E]">100/100 (Capped at 100)</strong>
                       </>
                     ) : (
-                      <strong className="text-command-800">{detail.priority_score}/100</strong>
+                      <strong className="text-[#2E859E]">{detail.priority_score}/100</strong>
                     )}
                   </span>
                 ) : (
-                  <span className="font-mono font-bold text-slate-800">
+                  <span className="font-mono font-bold tabular-nums text-[#0F1A26]">
                     {detail.priority_score}/100
                   </span>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {reason.duplicate_boost_capped && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                  <span className="rounded-full border border-[#EAD6AE] bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-bold text-[#8A5A12]">
                     Duplicate Cap Applied
                   </span>
                 )}
                 {daaUrgentFloorBoost > 0 && (
-                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                  <span className="rounded-full border border-[#E8C9C4] bg-[#FBF0EE] px-2 py-0.5 text-[10px] font-bold text-[#9A3D3D]">
                     Emergency Floor Applied
                   </span>
                 )}
                 {daaCappedAt100 && (
-                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                  <span className="rounded-full border border-[#CED5EB] bg-[#EFF1F9] px-2 py-0.5 text-[10px] font-bold text-[#3F4E87]">
                     Max 100 Cap
                   </span>
                 )}
@@ -1327,7 +1328,7 @@ export function ComplaintTriagePage() {
                 ).map((sig) => (
                   <span
                     key={sig}
-                    className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-200"
+                    className="rounded-full border border-[#C8DFEE] bg-[#EBF4FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4E89]"
                   >
                     {sig}
                   </span>
@@ -1337,7 +1338,7 @@ export function ComplaintTriagePage() {
           </section>
 
           {/* Duplicate Cluster Review */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="calm-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
                 <Layers className="h-4 w-4 text-amber-600" />
@@ -2071,7 +2072,7 @@ export function ComplaintTriagePage() {
       {/* Inline Media Preview Lightbox Modal */}
       {lightboxMedia && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1A26]/80 p-4 backdrop-blur-md"
           onClick={() => setLightboxMedia(null)}
         >
           <div

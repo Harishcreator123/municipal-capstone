@@ -204,19 +204,26 @@ export function EmergencyContactsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-red-700 to-rose-700 px-6 py-4 text-white">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D2420]/70 p-4 backdrop-blur-md">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#D9E6E2] bg-white shadow-2xl">
+        {/* Header — Deep Pine-Slate with Calm Accent Strip */}
+        <div className="relative flex items-center justify-between gap-3 bg-[#0D2420] px-6 py-4 text-white">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+          >
+            <div className="calm-field-sheen absolute -inset-y-6 left-0 w-36" />
+            <div className="calm-accent-strip absolute inset-x-0 bottom-0 h-[2px] opacity-85" />
+          </div>
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CE8278]/40 bg-[#CE8278]/20 text-[#F2B5AD]">
               <Siren className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-base font-extrabold tracking-tight">
                 Two-Tier Emergency Control Room Contacts
               </h2>
-              <p className="text-xs text-rose-100">
+              <p className="text-xs text-emerald-100/80">
                 {canEdit
                   ? 'Submit or update your Local Subdivision emergency number (requires Main Office approval to publish).'
                   : 'Quick-dial Main Office and Local Subdivision emergency numbers for your corporation.'}
@@ -226,7 +233,7 @@ export function EmergencyContactsModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-white/10 p-2 text-white hover:bg-white/20"
+            className="relative z-10 rounded-xl border border-white/10 bg-white/10 p-2 text-white hover:bg-white/20"
             aria-label="Close modal"
           >
             <X className="h-5 w-5" />

@@ -115,7 +115,7 @@ export function LazyCivicScene({
       aria-hidden="true"
       className={
         fallbackClassName ||
-        'pointer-events-none absolute inset-0 bg-gradient-to-br from-field-950 via-slate-900 to-field-800'
+        'pointer-events-none absolute inset-0 bg-gradient-to-br from-[#091C18] via-[#0D2420] to-[#11332D]'
       }
     />
   );

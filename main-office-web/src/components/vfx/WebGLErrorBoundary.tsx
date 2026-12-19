@@ -116,8 +116,8 @@ export function LazyCivicScene({
       className={
         fallbackClassName ||
         (variant === 'login'
-          ? 'pointer-events-none absolute inset-0 bg-gradient-to-br from-command-950 via-slate-900 to-command-800'
-          : 'pointer-events-none absolute inset-0 bg-gradient-to-r from-command-950 via-slate-900 to-indigo-950')
+          ? 'pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0B1522] via-[#0F1A26] to-[#162738]'
+          : 'pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F1A26] via-[#142334] to-[#172B3E]')
       }
     />
   );

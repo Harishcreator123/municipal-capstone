@@ -2,41 +2,48 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import type { PriorityBand } from '../types/api';
 
+/* Harmonious Calm Multi-Color Field Status Pills (Outdoor High-Contrast >= 4.5:1) */
 const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
-  SUBMITTED: { label: 'Submitted', classes: 'bg-sky-50 text-sky-700 border-sky-200' },
-  UNDER_REVIEW: { label: 'Under Review', classes: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  SUBMITTED: { label: 'Submitted', classes: 'bg-[#EBF4FA] text-[#1D4E89] border-[#C8DFEE]' },
+  UNDER_REVIEW: {
+    label: 'Under Review',
+    classes: 'bg-[#EFF1F9] text-[#3F4E87] border-[#CED5EB]',
+  },
   ASSIGNED: {
     label: 'Assigned (Needs Acceptance)',
-    classes: 'bg-blue-50 text-blue-800 border-blue-300 ring-1 ring-blue-200',
+    classes: 'bg-[#EBF4FA] text-[#1D4E89] border-[#C8DFEE] ring-1 ring-[#C8DFEE]/70',
   },
   REASSIGNED: {
     label: 'Crew Reassigned',
-    classes: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    classes: 'bg-[#EFF1F9] text-[#3F4E87] border-[#CED5EB]',
   },
-  ACCEPTED: { label: 'Accepted', classes: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
-  IN_PROGRESS: { label: 'In Progress', classes: 'bg-violet-50 text-violet-700 border-violet-200' },
-  BLOCKED: { label: 'Blocked / On Hold', classes: 'bg-rose-50 text-rose-700 border-rose-300' },
+  ACCEPTED: { label: 'Accepted', classes: 'bg-[#E9F5F5] text-[#0F6B6E] border-[#C1E0E0]' },
+  IN_PROGRESS: { label: 'In Progress', classes: 'bg-[#EFF1F9] text-[#3F4E87] border-[#CED5EB]' },
+  BLOCKED: {
+    label: 'Blocked / On Hold',
+    classes: 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]',
+  },
   PENDING_VERIFICATION: {
     label: 'Submitted for Review',
-    classes: 'bg-amber-50 text-amber-900 border-amber-300',
+    classes: 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]',
   },
   RETURNED_FOR_REWORK: {
     label: 'Rework Required',
-    classes: 'bg-orange-100 text-orange-900 border-orange-400 ring-1 ring-orange-200',
+    classes: 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4] ring-1 ring-[#E8C9C4]/70',
   },
-  VERIFIED: { label: 'Verified', classes: 'bg-teal-50 text-teal-800 border-teal-200' },
+  VERIFIED: { label: 'Verified', classes: 'bg-[#E9F5F5] text-[#0F6B6E] border-[#C1E0E0]' },
   AWAITING_CITIZEN_CONFIRMATION: {
     label: 'Awaiting Citizen',
-    classes: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    classes: 'bg-[#F1F5EC] text-[#4A6633] border-[#CFDDBB]',
   },
-  CLOSED: { label: 'Closed', classes: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
-  REOPENED: { label: 'Reopened', classes: 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200' },
-  CANCELLED: { label: 'Cancelled', classes: 'bg-slate-100 text-slate-600 border-slate-300' },
+  CLOSED: { label: 'Closed', classes: 'bg-[#EDF6F1] text-[#2D6A4F] border-[#C6E0D1]' },
+  REOPENED: { label: 'Reopened', classes: 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]' },
+  CANCELLED: { label: 'Cancelled', classes: 'bg-[#F2F6F5] text-slate-600 border-[#D9E6E2]' },
   DUPLICATE_LINKED: {
     label: 'Duplicate Linked',
-    classes: 'bg-slate-100 text-slate-700 border-slate-300',
+    classes: 'bg-[#F4EFF9] text-[#5E477A] border-[#DACCE8]',
   },
-  PENDING: { label: 'Pending Review', classes: 'bg-amber-50 text-amber-900 border-amber-300' },
+  PENDING: { label: 'Pending Review', classes: 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]' },
 };
 
 export function getStatusLabel(status: string): string {
@@ -46,13 +53,13 @@ export function getStatusLabel(status: string): string {
 export function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_STYLES[status] || {
     label: status.replace(/_/g, ' '),
-    classes: 'bg-slate-100 text-slate-700 border-slate-200',
+    classes: 'bg-[#F2F6F5] text-slate-700 border-[#D9E6E2]',
   };
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${cfg.classes}`}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
+      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
       {cfg.label}
     </span>
   );
@@ -72,19 +79,19 @@ export function PriorityBadge({
   const isMedium = normalized === 'MEDIUM' || normalized === 'HIGH';
 
   const classes = isUrgent
-    ? 'bg-red-600 text-white border-red-700 shadow-sm'
+    ? 'bg-[#FBF0EE] text-[#9A3D3D] border-[#E8C9C4]'
     : isMedium
-      ? 'bg-amber-100 text-amber-900 border-amber-300'
-      : 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      ? 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE]'
+      : 'bg-[#EDF6F1] text-[#2D6A4F] border-[#C6E0D1]';
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${classes}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide tabular-nums ${classes}`}
     >
       {isUrgent && <AlertTriangle className="h-3 w-3" />}
       <span>{normalized}</span>
       {typeof score === 'number' && (
-        <span className="font-mono text-[10px] opacity-90">({score.toFixed(0)})</span>
+        <span className="font-mono text-[10px] opacity-85">({score.toFixed(0)})</span>
       )}
     </span>
   );
@@ -106,7 +113,7 @@ export function SlaCountdown({
 
   if (status === 'CLOSED') {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2D6A4F]">
         <CheckCircle2 className="h-3.5 w-3.5" />
         Completed
       </span>
@@ -131,7 +138,7 @@ export function SlaCountdown({
 
   if (diffMs < 0) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200 tabular-nums">
+      <span className="inline-flex items-center gap-1 rounded-lg border border-[#E8C9C4] bg-[#FBF0EE] px-2.5 py-0.5 text-xs font-bold text-[#9A3D3D] tabular-nums">
         <AlertTriangle className="h-3.5 w-3.5" />
         Overdue by {text}
       </span>
@@ -141,8 +148,10 @@ export function SlaCountdown({
   const tight = diffMs < 6 * 3600 * 1000;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
-        tight ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'bg-slate-100 text-slate-700'
+      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+        tight
+          ? 'border-[#EAD6AE] bg-[#FBF5E8] text-[#8A5A12]'
+          : 'border-[#D9E6E2] bg-[#F2F6F5] text-slate-700'
       }`}
     >
       <Clock className="h-3.5 w-3.5" />

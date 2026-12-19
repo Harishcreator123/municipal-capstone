@@ -927,23 +927,42 @@ export function useLanguage(): LanguageContextValue {
   return ctx;
 }
 
-export function LanguageToggle({ compact = false }: { compact?: boolean }) {
+export function LanguageToggle({
+  compact = false,
+  variant = 'light',
+}: {
+  compact?: boolean;
+  variant?: 'light' | 'dark';
+}) {
   const { lang, setLang } = useLanguage();
+  const isDark = variant === 'dark';
 
   return (
     <div
-      className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 shadow-sm"
+      className={`inline-flex items-center rounded-xl border p-0.5 shadow-sm transition-colors ${
+        isDark
+          ? 'border-white/15 bg-white/10 backdrop-blur-md'
+          : 'border-[#DCE6E9] bg-[#F2F6F7]'
+      }`}
       role="group"
       aria-label="Language Switcher"
     >
-      {!compact && <Languages className="ml-2 mr-1 h-3.5 w-3.5 text-civic-600" />}
+      {!compact && (
+        <Languages
+          className={`ml-2 mr-1 h-3.5 w-3.5 ${isDark ? 'text-teal-200' : 'text-civic-600'}`}
+        />
+      )}
       <button
         type="button"
         onClick={() => setLang('en')}
         className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
           lang === 'en'
-            ? 'bg-white text-civic-900 shadow-sm'
-            : 'text-slate-600 hover:text-slate-900'
+            ? isDark
+              ? 'bg-white text-[#0E222B] shadow-sm'
+              : 'bg-white text-civic-900 shadow-sm'
+            : isDark
+              ? 'text-teal-100/80 hover:text-white'
+              : 'text-slate-600 hover:text-slate-900'
         }`}
       >
         English
@@ -954,7 +973,9 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
         className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
           lang === 'ta'
             ? 'bg-civic-600 text-white shadow-sm'
-            : 'text-slate-600 hover:text-slate-900'
+            : isDark
+              ? 'text-teal-100/80 hover:text-white'
+              : 'text-slate-600 hover:text-slate-900'
         }`}
       >
         தமிழ்

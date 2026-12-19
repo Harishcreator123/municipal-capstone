@@ -16,14 +16,31 @@ import { useLanguage, type TranslationKey } from '../context/LanguageContext';
 import { api } from '../lib/api';
 import type { ComplaintSummary } from '../types/api';
 
-const QUICK_FILTERS: Array<{ labelKey: TranslationKey; value: string }> = [
-  { labelKey: 'filterAll', value: '' },
-  { labelKey: 'filterConfirm', value: 'VERIFIED,AWAITING_CITIZEN_CONFIRMATION' },
+const QUICK_FILTERS: Array<{
+  labelKey: TranslationKey;
+  value: string;
+  activeClass: string;
+}> = [
+  {
+    labelKey: 'filterAll',
+    value: '',
+    activeClass: 'bg-[#0F766E] text-white border-[#0F766E] shadow-sm',
+  },
+  {
+    labelKey: 'filterConfirm',
+    value: 'VERIFIED,AWAITING_CITIZEN_CONFIRMATION',
+    activeClass: 'bg-[#FBF5E8] text-[#8A5A12] border-[#EAD6AE] shadow-sm',
+  },
   {
     labelKey: 'filterActive',
     value: 'SUBMITTED,UNDER_REVIEW,ASSIGNED,ACCEPTED,IN_PROGRESS,PENDING_VERIFICATION,REOPENED',
+    activeClass: 'bg-[#EBF4FA] text-[#1D4E89] border-[#C8DFEE] shadow-sm',
   },
-  { labelKey: 'filterClosed', value: 'CLOSED' },
+  {
+    labelKey: 'filterClosed',
+    value: 'CLOSED',
+    activeClass: 'bg-[#EDF6F1] text-[#2D6A4F] border-[#C6E0D1] shadow-sm',
+  },
 ];
 
 export function MyComplaintsPage() {
@@ -84,17 +101,17 @@ export function MyComplaintsPage() {
       </div>
 
       {/* Filters & Search */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+      <div className="calm-card mt-6 flex flex-wrap items-center justify-between gap-3 p-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_FILTERS.map((f) => (
             <button
               key={f.labelKey}
               type="button"
               onClick={() => setStatusFilter(f.value)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
                 statusFilter === f.value
-                  ? 'bg-civic-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? f.activeClass
+                  : 'border-transparent bg-[#F2F6F7] text-slate-700 hover:border-[#DCE6E9] hover:bg-white'
               }`}
             >
               {t(f.labelKey)}
@@ -116,12 +133,12 @@ export function MyComplaintsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('searchPlaceholder')}
-              className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-3 text-xs outline-none focus:border-civic-600"
+              className="w-full rounded-xl border border-[#DCE6E9] bg-[#F2F6F7]/60 py-1.5 pl-9 pr-3 text-xs outline-none transition focus:border-[#0F766E] focus:bg-white focus:ring-2 focus:ring-teal-500/25"
             />
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+            className="rounded-xl bg-[#0E222B] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#163340]"
           >
             {t('searchBtn')}
           </button>
@@ -129,8 +146,8 @@ export function MyComplaintsPage() {
       </div>
 
       {error && (
-        <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+        <div className="mt-6 flex items-start gap-2.5 rounded-2xl border border-[#E8C9C4] bg-[#FBF0EE] p-4 text-sm text-[#9A3D3D]">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#9A3D3D]" />
           <span>{error}</span>
         </div>
       )}
@@ -141,13 +158,15 @@ export function MyComplaintsPage() {
           {t('loadingComplaints')}
         </div>
       ) : complaints.length === 0 ? (
-        <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <Sparkles className="mx-auto h-10 w-10 text-slate-300" />
-          <h2 className="mt-3 text-lg font-bold text-slate-900">{t('noComplaintsTitle')}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t('noComplaintsSub')}</p>
+        <div className="calm-card mt-8 p-12 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#C1E0E0] bg-[#E9F5F5] text-[#0F6B6E]">
+            <Sparkles className="h-6 w-6" />
+          </div>
+          <h2 className="mt-4 text-lg font-bold text-[#0E222B]">{t('noComplaintsTitle')}</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">{t('noComplaintsSub')}</p>
           <Link
             to="/submit"
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-civic-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-civic-700"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#0D9488]"
           >
             <FilePlus2 className="h-4 w-4" />
             {t('homeCtaReport')}
@@ -162,14 +181,14 @@ export function MyComplaintsPage() {
               <Link
                 key={c.id}
                 to={`/complaints/${c.id}`}
-                className={`block rounded-2xl border bg-white p-5 shadow-sm transition hover:border-civic-600/50 hover:shadow-md ${
-                  needsFeedback ? 'border-emerald-300 ring-1 ring-emerald-200' : 'border-slate-200'
+                className={`block rounded-2xl border bg-white p-5 shadow-calm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#0F766E]/45 hover:shadow-calm-hover ${
+                  needsFeedback ? 'border-[#EAD6AE] ring-1 ring-[#EAD6AE]/60' : 'border-[#DCE6E9]'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold text-civic-700">
+                      <span className="font-mono text-xs font-extrabold tabular-nums text-[#0F6B6E]">
                         {c.ticket_no}
                       </span>
                       <StatusBadge status={c.status} />

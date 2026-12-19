@@ -55,22 +55,22 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-command-950 via-slate-950 to-command-900 px-4 py-10">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#0B1522] via-[#0F1A26] to-[#162738] px-4 py-10">
       {/* Lazy 3D Command-Center Radar Terrain & Incident Beacons */}
       <LazyCivicScene variant="login" />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-command-950/85 via-slate-950/35 to-command-950/65"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1522]/85 via-[#0F1A26]/38 to-[#0B1522]/65"
       />
 
-      <div className="relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-indigo-400/25 bg-white shadow-2xl md:grid-cols-5">
+      <div className="relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-sky-200/20 bg-white shadow-2xl md:grid-cols-5">
         {/* Left Command Identity Panel */}
-        <div className="flex flex-col justify-between bg-command-950/90 p-8 text-white backdrop-blur-md md:col-span-2">
+        <div className="flex flex-col justify-between bg-[#0F1A26]/90 p-8 text-white backdrop-blur-md md:col-span-2">
           <div>
-            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-command-600 shadow-lg shadow-command-600/30">
-              <Shield className="h-6 w-6 text-white" />
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#2E859E]/45 bg-[#2E859E]/25 text-sky-200 shadow-lg">
+              <Shield className="h-6 w-6 text-sky-100" />
             </div>
-            <div className="mt-4 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+            <div className="mt-4 text-[11px] font-bold uppercase tracking-wider text-[#7CC4D8]">
               Multi-Portal Municipal Routing System
             </div>
             <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight">
@@ -80,15 +80,15 @@ export function LoginPage() {
               Authorized municipal triage, PostGIS incident oversight, duplicate cluster review,
               subdivision dispatch, SLA breach escalation, and resolution verification.
             </p>
-            <div className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-bold text-indigo-200">
+            <div className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-[#2E859E]/40 bg-[#2E859E]/20 px-3 py-1 text-[11px] font-bold text-[#B3DFEC]">
               <ShieldCheck className="h-3.5 w-3.5" />
               Restricted: MAIN_OFFICE &amp; SYSTEM_ADMIN
             </div>
           </div>
 
           {/* 1-Click Demo Credentials */}
-          <div className="mt-8 space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+          <div className="mt-8 space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.05] p-4 backdrop-blur-md">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7CC4D8]">
               <Sparkles className="h-3.5 w-3.5" />
               1-Click Demo Command Access
             </div>
@@ -97,30 +97,30 @@ export function LoginPage() {
               type="button"
               disabled={busy}
               onClick={() => handleAuthCall(demoMainOfficeLogin)}
-              className="flex w-full items-center justify-between rounded-xl bg-command-600 px-3.5 py-2.5 text-left text-xs font-bold text-white shadow transition hover:bg-command-700 disabled:opacity-60"
+              className="flex w-full items-center justify-between rounded-xl bg-[#2E859E] px-3.5 py-2.5 text-left text-xs font-bold text-white shadow transition-all duration-200 hover:bg-[#246C82] disabled:opacity-60"
             >
               <div>
                 <div>Demo Main Office Login</div>
-                <div className="font-mono text-[10px] font-normal text-indigo-100">
+                <div className="font-mono text-[10px] font-normal text-sky-100">
                   mainoffice@municipal.gov.in
                 </div>
               </div>
-              <Building2 className="h-4 w-4 shrink-0 text-indigo-200" />
+              <Building2 className="h-4 w-4 shrink-0 text-sky-100" />
             </button>
 
             <button
               type="button"
               disabled={busy}
               onClick={() => handleAuthCall(demoSystemAdminLogin)}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-left text-xs font-bold text-slate-100 transition hover:border-indigo-400 hover:bg-slate-800/80 disabled:opacity-60"
+              className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-left text-xs font-bold text-slate-100 transition-all duration-200 hover:border-[#7CC4D8]/60 hover:bg-white/15 disabled:opacity-60"
             >
               <div>
                 <div>Demo System Admin Login</div>
-                <div className="font-mono text-[10px] font-normal text-slate-400">
+                <div className="font-mono text-[10px] font-normal text-slate-300">
                   admin@municipal.gov.in (Statewide)
                 </div>
               </div>
-              <Shield className="h-4 w-4 shrink-0 text-sky-400" />
+              <Shield className="h-4 w-4 shrink-0 text-[#7CC4D8]" />
             </button>
           </div>
         </div>

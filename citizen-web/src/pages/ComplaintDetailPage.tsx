@@ -184,11 +184,11 @@ export function ComplaintDetailPage() {
       </Link>
 
       {/* Top Header Card */}
-      <div className="mt-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="calm-card mt-4 p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-lg bg-civic-50 px-2.5 py-1 font-mono text-xs font-extrabold text-civic-800 ring-1 ring-civic-200">
+              <span className="rounded-lg border border-[#C1E0E0] bg-[#E9F5F5] px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums text-[#0F6B6E]">
                 {detail.ticket_no}
               </span>
               <StatusBadge status={detail.status} />
@@ -224,9 +224,9 @@ export function ComplaintDetailPage() {
 
       {/* Interactive Citizen Confirmation & Star Rating Form */}
       {canConfirmResolution && (
-        <div className="mt-6 overflow-hidden rounded-3xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-50 to-teal-50 p-6 shadow-md">
+        <div className="mt-6 overflow-hidden rounded-2xl border border-[#C6E0D1] bg-gradient-to-br from-[#EDF6F1] to-[#E9F5F5] p-6 shadow-calm">
           <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#2D6A4F] text-white shadow-sm">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div className="flex-1">

@@ -60,17 +60,17 @@ const TOPO_CONTOUR_FRAG = /* glsl */ `
     float contour = abs(fract(cVal - 0.5) - 0.5) / max(fwidth(cVal), 0.001);
     float contourLine = 1.0 - min(contour, 1.0);
 
-    // Slow sweeping dispatch wave across terrain
-    float sweep = exp(-pow((vWorldPos.x - (mod(uTime * 2.1, 22.0) - 11.0)) * 0.65, 2.0));
+    // Serene slow sweeping dispatch wave across terrain
+    float sweep = exp(-pow((vWorldPos.x - (mod(uTime * 1.25, 22.0) - 11.0)) * 0.58, 2.0));
 
-    vec3 lowCol = vec3(0.015, 0.11, 0.085);
-    vec3 highCol = vec3(0.03, 0.24, 0.17);
+    vec3 lowCol = vec3(0.035, 0.11, 0.094);
+    vec3 highCol = vec3(0.055, 0.21, 0.165);
     vec3 baseCol = mix(lowCol, highCol, clamp((vHeight + 1.2) / 2.6, 0.0, 1.0));
-    vec3 contourCol = vec3(0.15, 1.35, 0.92);
-    vec3 sweepCol = vec3(0.28, 1.85, 1.25);
+    vec3 contourCol = vec3(0.28, 0.96, 0.78);
+    vec3 sweepCol = vec3(0.37, 1.32, 1.15);
 
-    vec3 col = baseCol + contourCol * contourLine * 0.52 + sweepCol * sweep * (0.18 + contourLine * 0.65);
-    float alpha = clamp((0.52 + contourLine * 0.42 + sweep * 0.25) * fade, 0.0, 0.94);
+    vec3 col = baseCol + contourCol * contourLine * 0.42 + sweepCol * sweep * (0.14 + contourLine * 0.52);
+    float alpha = clamp((0.48 + contourLine * 0.36 + sweep * 0.20) * fade, 0.0, 0.88);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -83,13 +83,13 @@ interface FieldUnitMarker {
 }
 
 const FIELD_UNITS: FieldUnitMarker[] = [
-  { x: 0.0, z: 0.0, color: [0.32, 2.25, 1.55], phase: 0.0 },
-  { x: -4.2, z: -1.8, color: [0.22, 1.95, 1.25], phase: 0.9 },
-  { x: -2.6, z: 2.8, color: [0.25, 2.05, 1.4], phase: 1.8 },
-  { x: 3.4, z: -2.5, color: [2.25, 1.65, 0.28], phase: 2.7 },
-  { x: 4.6, z: 1.4, color: [0.22, 1.9, 1.3], phase: 3.6 },
-  { x: 1.2, z: 3.4, color: [0.28, 2.1, 1.5], phase: 4.5 },
-  { x: -1.1, z: -3.6, color: [0.25, 1.85, 1.2], phase: 5.2 },
+  { x: 0.0, z: 0.0, color: [0.38, 1.62, 1.28], phase: 0.0 },
+  { x: -4.2, z: -1.8, color: [0.36, 1.48, 1.15], phase: 0.9 },
+  { x: -2.6, z: 2.8, color: [0.42, 1.54, 1.32], phase: 1.8 },
+  { x: 3.4, z: -2.5, color: [1.68, 1.32, 0.55], phase: 2.7 },
+  { x: 4.6, z: 1.4, color: [0.38, 1.45, 1.18], phase: 3.6 },
+  { x: 1.2, z: 3.4, color: [0.44, 1.52, 1.35], phase: 4.5 },
+  { x: -1.1, z: -3.6, color: [0.4, 1.42, 1.12], phase: 5.2 },
 ];
 
 const WARD_POLYGONS: Array<Array<[number, number]>> = [
@@ -186,10 +186,10 @@ function SubdivisionTopographicalScene() {
     });
 
     const wardMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.2, 1.65, 1.15),
+      color: new THREE.Color(0.36, 1.28, 1.05),
       toneMapped: false,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.52,
     });
 
     // Dispatch arcs linking subdivision depot (FIELD_UNITS[0]) to active field teams
@@ -292,17 +292,17 @@ function SubdivisionTopographicalScene() {
     FIELD_UNITS.forEach((u, idx) => {
       const ring = ringRefs.current[idx];
       if (ring) {
-        const cycle = (t * 0.55 + u.phase) % 1;
-        const sc = 0.6 + cycle * 2.3;
+        const cycle = (t * 0.33 + u.phase) % 1;
+        const sc = 0.6 + cycle * 2.2;
         ring.scale.set(sc, sc, 1);
-        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.7;
+        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.54;
       }
     });
 
     routeCurves.forEach((curve, idx) => {
       const pkt = packetRefs.current[idx];
       if (pkt) {
-        const u = (t * 0.25 + idx * 0.16) % 1;
+        const u = (t * 0.15 + idx * 0.16) % 1;
         curve.getPointAt(u, pkt.position);
       }
     });
@@ -310,13 +310,13 @@ function SubdivisionTopographicalScene() {
     if (rootRef.current) {
       rootRef.current.rotation.y = THREE.MathUtils.lerp(
         rootRef.current.rotation.y,
-        -0.18 + pointer.current.x * 0.16,
-        dt * 2.4
+        -0.18 + pointer.current.x * 0.12,
+        dt * 1.8
       );
       rootRef.current.rotation.x = THREE.MathUtils.lerp(
         rootRef.current.rotation.x,
-        0.08 + pointer.current.y * 0.06,
-        dt * 2.4
+        0.08 + pointer.current.y * 0.045,
+        dt * 1.8
       );
     }
   });
@@ -414,31 +414,32 @@ export default function CivicScene3D({ isVisible, onContextLost }: CivicScene3DP
       }}
       style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
     >
-      <ambientLight intensity={0.42} color="#a7f3d0" />
-      <directionalLight position={[6, 10, 5]} intensity={1.05} color="#34d399" />
-      <pointLight position={[-6, 4, 3]} intensity={0.85} color="#10b981" distance={18} />
+      <fog attach="fog" args={['#091C18', 8.5, 21]} />
+      <ambientLight intensity={0.38} color="#b5f0df" />
+      <directionalLight position={[6, 10, 5]} intensity={0.95} color="#5eead4" />
+      <pointLight position={[-6, 4, 3]} intensity={0.72} color="#34d399" distance={18} />
 
       <Environment resolution={128}>
         <Lightformer
           form="rect"
-          intensity={2.0}
-          color="#10b981"
+          intensity={1.65}
+          color="#34d399"
           scale={[12, 4, 1]}
           position={[0, 6, -5]}
           rotation={[Math.PI / 3, 0, 0]}
         />
         <Lightformer
           form="ring"
-          intensity={1.5}
-          color="#34d399"
+          intensity={1.25}
+          color="#5eead4"
           scale={6}
           position={[-6, 3, 4]}
           rotation={[0, Math.PI / 3, 0]}
         />
         <Lightformer
           form="rect"
-          intensity={1.2}
-          color="#2dd4bf"
+          intensity={1.05}
+          color="#d4aa61"
           scale={[8, 3, 1]}
           position={[6, 2, 4]}
           rotation={[0, -Math.PI / 3, 0]}
@@ -448,7 +449,7 @@ export default function CivicScene3D({ isVisible, onContextLost }: CivicScene3DP
       <SubdivisionTopographicalScene />
 
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={1} intensity={0.45} />
+        <Bloom mipmapBlur luminanceThreshold={1} intensity={0.32} />
       </EffectComposer>
     </Canvas>
   );
