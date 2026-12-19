@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertOctagon,
   ArrowRight,
   Check,
   Columns2,
@@ -166,6 +167,7 @@ export function ComplaintsQueuePage() {
             <tbody className="divide-y divide-slate-100">
               {complaints.map((c) => {
                 const isSos = Boolean(c.is_sos_mode);
+                const isBlocked = c.status === 'BLOCKED';
                 const isCriticalFastTrack =
                   isSos || c.priority_reason?.fast_track_tier === 'CRITICAL FAST-TRACK';
                 const isCopied = copiedTicketNo === c.ticket_no;
@@ -175,11 +177,13 @@ export function ComplaintsQueuePage() {
                     className={`transition ${
                       isSos
                         ? 'border-l-4 border-l-red-600 bg-red-50/75 hover:bg-red-50'
-                        : isCriticalFastTrack
-                          ? 'border-l-4 border-l-rose-500 bg-rose-50/45 hover:bg-rose-50/70'
-                          : c.is_overdue
-                            ? 'bg-rose-50/25 hover:bg-indigo-50/30'
-                            : 'hover:bg-indigo-50/30'
+                        : isBlocked
+                          ? 'border-l-4 border-l-rose-600 bg-rose-50/50 hover:bg-rose-50/80'
+                          : isCriticalFastTrack
+                            ? 'border-l-4 border-l-rose-500 bg-rose-50/45 hover:bg-rose-50/70'
+                            : c.is_overdue
+                              ? 'bg-rose-50/25 hover:bg-indigo-50/30'
+                              : 'hover:bg-indigo-50/30'
                     }`}
                   >
                     <td className="px-4 py-3.5 align-top">
@@ -239,8 +243,26 @@ export function ComplaintsQueuePage() {
                         {c.subdivision_name && <span>• {c.subdivision_name}</span>}
                       </div>
                       {compact && (
-                        <div className="mt-1.5">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <StatusBadge status={c.status} />
+                          {isBlocked && (
+                            <span
+                              title={c.blocker_reason || 'Work order placed on hold by field crew'}
+                              className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white"
+                            >
+                              <AlertOctagon className="h-3 w-3" />
+                              Field Hold Alert
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {isBlocked && c.blocker_reason && (
+                        <div
+                          title={c.blocker_reason}
+                          className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-900"
+                        >
+                          <AlertOctagon className="h-3 w-3 shrink-0 text-rose-600" />
+                          <span className="truncate">Hold: {c.blocker_reason}</span>
                         </div>
                       )}
                       {c.citizen_callback_phone && (
@@ -258,7 +280,18 @@ export function ComplaintsQueuePage() {
 
                     {!compact && (
                       <td className="px-4 py-3.5 align-top">
-                        <StatusBadge status={c.status} />
+                        <div className="flex flex-col items-start gap-1.5">
+                          <StatusBadge status={c.status} />
+                          {isBlocked && (
+                            <span
+                              title={c.blocker_reason || 'Work order placed on hold by field crew'}
+                              className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm"
+                            >
+                              <AlertOctagon className="h-3 w-3" />
+                              Field Hold Alert
+                            </span>
+                          )}
+                        </div>
                       </td>
                     )}
 

@@ -99,10 +99,13 @@ export interface LocalTeam {
 export interface PriorityReason {
   category_code?: string;
   category_base_score?: number;
+  base_severity?: number;
+  subcategory_severity?: number;
   severity_used?: number;
   sla_urgency_bonus?: number;
   emergency_trigger_score?: number;
   emergency_triggers_matched?: string[];
+  emergency_trigger_hits?: string[];
   proximity_exposure_bonus?: number;
   keyword_score?: number;
   matched_keywords?: string[];
@@ -110,10 +113,15 @@ export interface PriorityReason {
   checklist_factors?: string[];
   duplicate_count?: number;
   duplicate_boost?: number;
+  duplicate_boost_capped?: boolean;
+  emergency_floor_boost?: number;
+  emergency_boost?: number;
   emergency_override?: boolean;
   is_sos_mode?: boolean;
   emergency_reason?: string | null;
   fast_track_tier?: string;
+  pre_cap_total?: number;
+  capped_at_100?: boolean;
   final_score?: number;
   priority_band?: PriorityBand;
   factors?: string[];
@@ -245,6 +253,7 @@ export interface ComplaintSummary {
   assigned_team_name?: string | null;
   citizen_name?: string | null;
   status: string;
+  blocker_reason?: string | null;
   is_emergency: boolean;
   is_fire_service?: boolean;
   is_sos_mode?: boolean;
@@ -271,6 +280,9 @@ export interface ComplaintMediaItem {
   mime_type: string | null;
   file_size_bytes: number | null;
   is_restricted?: boolean;
+  capture_lat?: number | null;
+  capture_lng?: number | null;
+  captured_at?: string | null;
   created_at: string;
   preview_url: string;
 }
@@ -378,12 +390,26 @@ export interface DashboardAnalytics {
   urgent: number;
   overdue: number;
   closed: number;
+  blocked?: number;
   pending_verification: number;
   duplicate_linked: number;
   pending_emergency_approvals?: number;
   sla_compliance_pct: number;
   avg_citizen_rating: number | null;
   feedback_count: number;
+  blocked_holds?: Array<{
+    id: string;
+    ticket_no: string;
+    title: string;
+    priority_band: PriorityBand;
+    priority_score: number;
+    is_emergency: boolean;
+    blocker_reason: string;
+    subdivision_name: string | null;
+    ward_number: number | null;
+    ward_name: string | null;
+    updated_at: string | null;
+  }>;
   by_category: Array<{
     category_code: string;
     category_name: string;

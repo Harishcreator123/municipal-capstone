@@ -17,10 +17,12 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
+from app.routers.media import resolve_supabase_media_urls
 from app.security import AuthenticatedUser, get_current_user, require_roles
 from app.services.daa_engine import (
     calculate_priority,
     find_duplicate_candidates,
+    normalize_priority_reason,
     scan_nearby_duplicates_for_complaint,
     spatial_route_complaint,
 )
@@ -44,6 +46,9 @@ class MediaAttachmentIn(BaseModel):
     mime_type: str | None = None
     file_size_bytes: int | None = Field(default=None, ge=0)
     is_restricted: bool = False
+    capture_lat: float | None = Field(default=None, ge=-90.0, le=90.0)
+    capture_lng: float | None = Field(default=None, ge=-180.0, le=180.0)
+    captured_at: datetime | None = None
 
 
 class CreateComplaintRequest(BaseModel):
@@ -103,10 +108,17 @@ class AssignComplaintRequest(BaseModel):
     expected_version: int | None = Field(default=None, gt=0)
 
 
+class AssignTeamRequest(BaseModel):
+    local_team_id: int = Field(..., gt=0)
+    instructions: str | None = Field(default=None, max_length=1000)
+    expected_version: int | None = Field(default=None, gt=0)
+
+
 class StatusTransitionRequest(BaseModel):
     to_status: str = Field(..., min_length=3, max_length=35)
     expected_version: int = Field(..., gt=0)
     reason: str | None = Field(default=None, max_length=1000)
+    blocker_reason: str | None = Field(default=None, max_length=250)
 
     @field_validator("to_status")
     @classmethod
@@ -324,11 +336,34 @@ def _serialize_row(row: Any) -> dict[str, Any]:
 
 
 def build_media_preview_url(request: Request, storage_bucket: str, object_key: str) -> str:
-    encoded_key = quote(object_key, safe="/")
+    encoded_key = quote(object_key.lstrip("/"), safe="/")
     if settings.use_supabase_storage:
         return f"{settings.supabase_url}/storage/v1/object/public/{storage_bucket}/{encoded_key}"
     base_url = str(request.base_url).rstrip("/")
     return f"{base_url}/uploads/{encoded_key}"
+
+
+def resolve_media_preview_urls(request: Request, media_items: list[dict[str, Any]]) -> None:
+    """Attach valid Supabase signed URLs (batch-signed in 1 call) or local preview URLs to media dicts."""
+    if not media_items:
+        return
+    signed_map: dict[tuple[str, str], str] = {}
+    if settings.use_supabase_storage:
+        bucket_to_keys: dict[str, list[str]] = {}
+        for item in media_items:
+            bucket = str(item.get("storage_bucket") or settings.storage_bucket)
+            key = str(item.get("object_key") or "").lstrip("/")
+            if key:
+                bucket_to_keys.setdefault(bucket, []).append(key)
+        signed_map = resolve_supabase_media_urls(bucket_to_keys, expires_in=3600)
+
+    for item in media_items:
+        bucket = str(item.get("storage_bucket") or settings.storage_bucket)
+        key = str(item.get("object_key") or "").lstrip("/")
+        signed_url = signed_map.get((bucket, key))
+        item["preview_url"] = (
+            signed_url if signed_url else build_media_preview_url(request, bucket, key)
+        )
 
 
 def generate_ticket_no(db: Session, municipality_code: str | None) -> str:
@@ -423,54 +458,125 @@ def attach_media_items(
     media_items: list[MediaAttachmentIn],
 ) -> list[dict[str, Any]]:
     inserted_media: list[dict[str, Any]] = []
+    if not media_items:
+        return inserted_media
+    has_geo_cols = _table_has_column(db, "complaint_media", "capture_lat")
     for item in media_items:
-        row = (
-            db.execute(
-                text(
-                    """
-                    INSERT INTO complaint_media (
-                        complaint_id,
-                        uploaded_by,
-                        media_stage,
-                        storage_bucket,
-                        object_key,
-                        file_name,
-                        mime_type,
-                        file_size_bytes,
-                        is_restricted
-                    )
-                    VALUES (
-                        :complaint_id,
-                        :uploaded_by,
-                        :media_stage,
-                        :storage_bucket,
-                        :object_key,
-                        :file_name,
-                        :mime_type,
-                        :file_size_bytes,
-                        :is_restricted
-                    )
-                    RETURNING
-                        id, complaint_id, uploaded_by, media_stage,
-                        storage_bucket, object_key, file_name, mime_type,
-                        file_size_bytes, is_restricted, created_at
-                    """
-                ),
-                {
-                    "complaint_id": complaint_id,
-                    "uploaded_by": uploaded_by,
-                    "media_stage": item.media_stage,
-                    "storage_bucket": item.storage_bucket or settings.storage_bucket,
-                    "object_key": item.object_key,
-                    "file_name": item.file_name,
-                    "mime_type": item.mime_type,
-                    "file_size_bytes": item.file_size_bytes,
-                    "is_restricted": item.is_restricted,
-                },
+        resolved_captured_at = (
+            item.captured_at
+            if item.captured_at is not None
+            else (
+                datetime.now(timezone.utc)
+                if item.capture_lat is not None and item.capture_lng is not None
+                else None
             )
-            .mappings()
-            .one()
         )
+        if has_geo_cols:
+            row = (
+                db.execute(
+                    text(
+                        """
+                        INSERT INTO complaint_media (
+                            complaint_id,
+                            uploaded_by,
+                            media_stage,
+                            storage_bucket,
+                            object_key,
+                            file_name,
+                            mime_type,
+                            file_size_bytes,
+                            is_restricted,
+                            capture_lat,
+                            capture_lng,
+                            captured_at
+                        )
+                        VALUES (
+                            :complaint_id,
+                            :uploaded_by,
+                            :media_stage,
+                            :storage_bucket,
+                            :object_key,
+                            :file_name,
+                            :mime_type,
+                            :file_size_bytes,
+                            :is_restricted,
+                            :capture_lat,
+                            :capture_lng,
+                            :captured_at
+                        )
+                        RETURNING
+                            id, complaint_id, uploaded_by, media_stage,
+                            storage_bucket, object_key, file_name, mime_type,
+                            file_size_bytes, is_restricted,
+                            capture_lat, capture_lng, captured_at, created_at
+                        """
+                    ),
+                    {
+                        "complaint_id": complaint_id,
+                        "uploaded_by": uploaded_by,
+                        "media_stage": item.media_stage,
+                        "storage_bucket": item.storage_bucket or settings.storage_bucket,
+                        "object_key": item.object_key,
+                        "file_name": item.file_name,
+                        "mime_type": item.mime_type,
+                        "file_size_bytes": item.file_size_bytes,
+                        "is_restricted": item.is_restricted,
+                        "capture_lat": item.capture_lat,
+                        "capture_lng": item.capture_lng,
+                        "captured_at": resolved_captured_at,
+                    },
+                )
+                .mappings()
+                .one()
+            )
+        else:
+            row = (
+                db.execute(
+                    text(
+                        """
+                        INSERT INTO complaint_media (
+                            complaint_id,
+                            uploaded_by,
+                            media_stage,
+                            storage_bucket,
+                            object_key,
+                            file_name,
+                            mime_type,
+                            file_size_bytes,
+                            is_restricted
+                        )
+                        VALUES (
+                            :complaint_id,
+                            :uploaded_by,
+                            :media_stage,
+                            :storage_bucket,
+                            :object_key,
+                            :file_name,
+                            :mime_type,
+                            :file_size_bytes,
+                            :is_restricted
+                        )
+                        RETURNING
+                            id, complaint_id, uploaded_by, media_stage,
+                            storage_bucket, object_key, file_name, mime_type,
+                            file_size_bytes, is_restricted, created_at
+                        """
+                    ),
+                    {
+                        "complaint_id": complaint_id,
+                        "uploaded_by": uploaded_by,
+                        "media_stage": item.media_stage,
+                        "storage_bucket": item.storage_bucket or settings.storage_bucket,
+                        "object_key": item.object_key,
+                        "file_name": item.file_name,
+                        "mime_type": item.mime_type,
+                        "file_size_bytes": item.file_size_bytes,
+                        "is_restricted": item.is_restricted,
+                    },
+                )
+                .mappings()
+                .one()
+            )
         inserted_media.append(_serialize_row(row))
     return inserted_media
 
@@ -1089,8 +1195,7 @@ def create_complaint(
             detail="Database constraint violation while creating complaint.",
         ) from exc
 
-    for m in result["media"]:
-        m["preview_url"] = build_media_preview_url(request, m["storage_bucket"], m["object_key"])
+    resolve_media_preview_urls(request, result["media"])
     return result
 
 
@@ -1166,6 +1271,10 @@ def list_complaints(
         params["search"] = f"%{search.strip()}%"
 
     where_clause = " AND ".join(conditions)
+    has_blocker_col = _table_has_column(db, "complaints", "blocker_reason")
+    blocker_select = (
+        "c.blocker_reason," if has_blocker_col else "NULL::text AS blocker_reason,"
+    )
     rows = (
         db.execute(
             text(
@@ -1182,7 +1291,7 @@ def list_complaints(
                     c.subdivision_id, s.code AS subdivision_code, s.name AS subdivision_name,
                     c.assigned_team_id, lt.name AS assigned_team_name,
                     u.full_name AS citizen_name,
-                    c.status, c.is_emergency, c.is_fire_service,
+                    c.status, {blocker_select} c.is_emergency, c.is_fire_service,
                     c.is_sos_mode, c.citizen_callback_phone, c.upvote_count,
                     c.priority_score, c.priority_band,
                     c.priority_reason, c.recomplaint_parent_id, c.checklist_responses,
@@ -1395,10 +1504,14 @@ def get_complaint_detail(
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    has_blocker_col = _table_has_column(db, "complaints", "blocker_reason")
+    blocker_select = (
+        "c.blocker_reason," if has_blocker_col else "NULL::text AS blocker_reason,"
+    )
     row = (
         db.execute(
             text(
-                """
+                f"""
                 SELECT
                     c.id, c.ticket_no, c.citizen_id, c.channel,
                     c.category_code, cat.name AS category_name,
@@ -1407,6 +1520,7 @@ def get_complaint_detail(
                     cat.requires_inspection_report,
                     cat.requires_official_doc,
                     c.subcategory_id, sc.subcategory_code, sc.name AS subcategory_name,
+                    sc.default_severity AS subcategory_severity,
                     c.title, c.description, c.latitude, c.longitude, c.landmark,
                     c.municipality_id, m.code AS municipality_code, m.name AS municipality_name,
                     c.zone_id, z.code AS zone_code, z.name AS zone_name,
@@ -1415,7 +1529,7 @@ def get_complaint_detail(
                     c.subdivision_id, s.code AS subdivision_code, s.name AS subdivision_name,
                     c.assigned_team_id, lt.name AS assigned_team_name,
                     u.full_name AS citizen_name, u.email AS citizen_email, u.phone AS citizen_phone,
-                    c.status, c.is_emergency, c.is_fire_service,
+                    c.status, {blocker_select} c.is_emergency, c.is_fire_service,
                     c.is_sos_mode, c.citizen_callback_phone, c.upvote_count,
                     c.priority_score, c.priority_band,
                     c.priority_reason, c.recomplaint_parent_id, c.checklist_responses,
@@ -1452,15 +1566,34 @@ def get_complaint_detail(
     raw_complaint = dict(row)
     _assert_complaint_access(raw_complaint, current_user)
     complaint_data = _serialize_row(raw_complaint)
+    complaint_data["priority_reason"] = normalize_priority_reason(
+        complaint_data.get("priority_reason"),
+        priority_score=float(complaint_data.get("priority_score") or 0.0),
+        category_code=str(complaint_data.get("category_code") or "G"),
+        subcategory_severity=(
+            int(raw_complaint["subcategory_severity"])
+            if raw_complaint.get("subcategory_severity") is not None
+            else None
+        ),
+        is_emergency=bool(raw_complaint.get("is_emergency")),
+        checklist_responses=complaint_data.get("checklist_responses"),
+    )
 
+    has_geo_cols = _table_has_column(db, "complaint_media", "capture_lat")
+    geo_select = (
+        "cm.capture_lat, cm.capture_lng, cm.captured_at,"
+        if has_geo_cols
+        else "NULL::double precision AS capture_lat, NULL::double precision AS capture_lng, NULL::timestamptz AS captured_at,"
+    )
     media_rows = (
         db.execute(
             text(
-                """
+                f"""
                 SELECT
                     cm.id, cm.complaint_id, cm.uploaded_by, u.full_name AS uploaded_by_name,
                     cm.media_stage, cm.storage_bucket, cm.object_key, cm.file_name,
-                    cm.mime_type, cm.file_size_bytes, cm.is_restricted, cm.created_at
+                    cm.mime_type, cm.file_size_bytes, cm.is_restricted,
+                    {geo_select} cm.created_at
                 FROM complaint_media cm
                 LEFT JOIN users u ON u.id = cm.uploaded_by
                 WHERE cm.complaint_id = :cid
@@ -1473,13 +1606,8 @@ def get_complaint_detail(
         .mappings()
         .all()
     )
-    media_list = []
-    for m_row in media_rows:
-        item = _serialize_row(m_row)
-        item["preview_url"] = build_media_preview_url(
-            request, item["storage_bucket"], item["object_key"]
-        )
-        media_list.append(item)
+    media_list = [_serialize_row(m_row) for m_row in media_rows]
+    resolve_media_preview_urls(request, media_list)
 
     status_history_rows = (
         db.execute(
@@ -1993,6 +2121,230 @@ def assign_complaint(
 
 
 @router.patch(
+    "/{complaint_id}/assign-team",
+    summary="Subdivision Supervisor crew assignment/reassignment strictly within their own subdivision",
+)
+def assign_local_team_by_subdivision(
+    complaint_id: UUID,
+    payload: AssignTeamRequest,
+    current_user: AuthenticatedUser = Depends(require_roles("SUBDIVISION", "SYSTEM_ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    complaint = _load_complaint_with_category(db, complaint_id)
+    _assert_complaint_access(complaint, current_user)
+
+    if payload.expected_version is not None and complaint["version"] != payload.expected_version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Concurrent update conflict: expected version {payload.expected_version}, "
+                f"but current version is {complaint['version']}. Refresh and try again."
+            ),
+        )
+
+    current_status = complaint["status"]
+    if current_status in (
+        "PENDING_VERIFICATION",
+        "VERIFIED",
+        "AWAITING_CITIZEN_CONFIRMATION",
+        "CLOSED",
+        "CANCELLED",
+        "DUPLICATE_LINKED",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot assign or reassign a field crew while ticket is '{current_status}'.",
+        )
+
+    team_row = (
+        db.execute(
+            text(
+                """
+                SELECT id, subdivision_id, name, specialty, is_active
+                FROM local_teams
+                WHERE id = :tid
+                """
+            ),
+            {"tid": payload.local_team_id},
+        )
+        .mappings()
+        .first()
+    )
+    if team_row is None or not team_row["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected local field crew does not exist or is inactive.",
+        )
+
+    # Strict subdivision isolation: SUBDIVISION can ONLY assign teams inside their own subdivision
+    if current_user.role == "SUBDIVISION":
+        if (
+            current_user.subdivision_id is None
+            or complaint.get("subdivision_id") != current_user.subdivision_id
+            or team_row["subdivision_id"] != current_user.subdivision_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only dispatch active field crews within your own subdivision.",
+            )
+    elif (
+        complaint.get("subdivision_id") is not None
+        and team_row["subdivision_id"] != complaint.get("subdivision_id")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected local crew does not belong to the complaint's assigned subdivision.",
+        )
+
+    old_team_id = complaint.get("assigned_team_id")
+    is_reassignment = old_team_id is not None
+    action_type = "REASSIGNED" if is_reassignment else "ASSIGNED"
+
+    updated = (
+        db.execute(
+            text(
+                """
+                UPDATE complaints
+                SET assigned_team_id = :team_id,
+                    version = version + 1
+                WHERE id = :cid
+                  AND version = :current_version
+                RETURNING id, ticket_no, status, subdivision_id, assigned_team_id, version, updated_at
+                """
+            ),
+            {
+                "team_id": payload.local_team_id,
+                "cid": complaint_id,
+                "current_version": complaint["version"],
+            },
+        )
+        .mappings()
+        .first()
+    )
+    if updated is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Work order was updated concurrently. Please refresh and retry.",
+        )
+
+    instructions = (payload.instructions or "").strip() or None
+    base_label = (
+        f"Reassigned field crew to {team_row['name']}"
+        if is_reassignment
+        else f"Dispatched local field crew: {team_row['name']}"
+    )
+    full_reason = f"{base_label} — Instructions: {instructions}" if instructions else f"{base_label}."
+
+    has_action_type_col = _table_has_column(db, "assignment_history", "action_type")
+    if has_action_type_col:
+        assignment_row = (
+            db.execute(
+                text(
+                    """
+                    INSERT INTO assignment_history (
+                        complaint_id, assigned_by, subdivision_id, local_team_id,
+                        approved_deadline_at, action_type, reason
+                    )
+                    VALUES (
+                        :cid, :assigned_by, :sub_id, :team_id,
+                        :deadline_at, :action_type, :reason
+                    )
+                    RETURNING id, complaint_id, assigned_by, subdivision_id,
+                              local_team_id, approved_deadline_at, action_type, reason, created_at
+                    """
+                ),
+                {
+                    "cid": complaint_id,
+                    "assigned_by": current_user.id,
+                    "sub_id": complaint.get("subdivision_id") or team_row["subdivision_id"],
+                    "team_id": payload.local_team_id,
+                    "deadline_at": complaint.get("deadline_at"),
+                    "action_type": action_type,
+                    "reason": full_reason,
+                },
+            )
+            .mappings()
+            .one()
+        )
+    else:
+        assignment_row = (
+            db.execute(
+                text(
+                    """
+                    INSERT INTO assignment_history (
+                        complaint_id, assigned_by, subdivision_id, local_team_id,
+                        approved_deadline_at, reason
+                    )
+                    VALUES (
+                        :cid, :assigned_by, :sub_id, :team_id,
+                        :deadline_at, :reason
+                    )
+                    RETURNING id, complaint_id, assigned_by, subdivision_id,
+                              local_team_id, approved_deadline_at, reason, created_at
+                    """
+                ),
+                {
+                    "cid": complaint_id,
+                    "assigned_by": current_user.id,
+                    "sub_id": complaint.get("subdivision_id") or team_row["subdivision_id"],
+                    "team_id": payload.local_team_id,
+                    "deadline_at": complaint.get("deadline_at"),
+                    "reason": full_reason,
+                },
+            )
+            .mappings()
+            .one()
+        )
+
+    # Record crew dispatch/reassignment in Activity Log (status_history) with supervisor name
+    try:
+        with db.begin_nested():
+            log_status_history(
+                db=db,
+                complaint_id=complaint_id,
+                from_status=current_status,
+                to_status="REASSIGNED" if is_reassignment else "ASSIGNED",
+                changed_by=current_user.id,
+                changed_role=current_user.role,
+                reason=full_reason,
+            )
+    except IntegrityError:
+        log_status_history(
+            db=db,
+            complaint_id=complaint_id,
+            from_status=current_status,
+            to_status=current_status,
+            changed_by=current_user.id,
+            changed_role=current_user.role,
+            reason=full_reason,
+        )
+
+    log_audit(
+        db=db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        entity_type="complaint",
+        entity_id=complaint_id,
+        action="CREW_REASSIGNED" if is_reassignment else "CREW_DISPATCHED",
+        old_values={"assigned_team_id": old_team_id, "status": current_status},
+        new_values={
+            "assigned_team_id": payload.local_team_id,
+            "assigned_team_name": team_row["name"],
+            "subdivision_id": team_row["subdivision_id"],
+            "instructions": instructions,
+        },
+    )
+
+    db.commit()
+    return {
+        "complaint": {**_serialize_row(updated), "assigned_team_name": team_row["name"]},
+        "assignment": _serialize_row(assignment_row),
+        "is_reassignment": is_reassignment,
+    }
+
+
+@router.patch(
     "/{complaint_id}/status",
     summary="Transition complaint FSM status with optimistic locking, role validation, and proof checks",
 )
@@ -2048,9 +2400,18 @@ def transition_complaint_status(
             ),
         )
 
-    # 3. Enforce mandatory reason when required
+    # 3. Enforce mandatory reason when required (and structured hold reason for BLOCKED)
+    blocker_text = (payload.blocker_reason or "").strip() or None
     reason_text = (payload.reason or "").strip() or None
-    if rule["requires_reason"] and not reason_text:
+    if to_status == "BLOCKED" and blocker_text:
+        if reason_text and blocker_text.lower() not in reason_text.lower():
+            combined_reason = f"{blocker_text} — {reason_text}"
+        else:
+            combined_reason = reason_text or blocker_text
+    else:
+        combined_reason = reason_text
+
+    if (rule["requires_reason"] or to_status == "BLOCKED") and not combined_reason:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"A reason is required to transition from '{current_status}' to '{to_status}'.",
@@ -2060,28 +2421,55 @@ def transition_complaint_status(
     if rule["requires_proof_check"]:
         _check_proof_requirements(db, complaint_id, complaint)
 
-    # 5. Atomic update guarded by expected_version
-    updated = (
-        db.execute(
-            text(
-                """
-                UPDATE complaints
-                SET status = :to_status,
-                    version = version + 1
-                WHERE id = :cid
-                  AND version = :expected_version
-                RETURNING id, ticket_no, status, version, updated_at
-                """
-            ),
-            {
-                "to_status": to_status,
-                "cid": complaint_id,
-                "expected_version": payload.expected_version,
-            },
+    # 5. Atomic update guarded by expected_version (+ blocker_reason maintenance)
+    has_blocker_col = _table_has_column(db, "complaints", "blocker_reason")
+    if has_blocker_col:
+        next_blocker = (blocker_text or combined_reason) if to_status == "BLOCKED" else None
+        updated = (
+            db.execute(
+                text(
+                    """
+                    UPDATE complaints
+                    SET status = :to_status,
+                        blocker_reason = :blocker_reason,
+                        version = version + 1
+                    WHERE id = :cid
+                      AND version = :expected_version
+                    RETURNING id, ticket_no, status, blocker_reason, version, updated_at
+                    """
+                ),
+                {
+                    "to_status": to_status,
+                    "blocker_reason": next_blocker,
+                    "cid": complaint_id,
+                    "expected_version": payload.expected_version,
+                },
+            )
+            .mappings()
+            .first()
         )
-        .mappings()
-        .first()
-    )
+    else:
+        updated = (
+            db.execute(
+                text(
+                    """
+                    UPDATE complaints
+                    SET status = :to_status,
+                        version = version + 1
+                    WHERE id = :cid
+                      AND version = :expected_version
+                    RETURNING id, ticket_no, status, version, updated_at
+                    """
+                ),
+                {
+                    "to_status": to_status,
+                    "cid": complaint_id,
+                    "expected_version": payload.expected_version,
+                },
+            )
+            .mappings()
+            .first()
+        )
     if updated is None:
         db.rollback()
         raise HTTPException(
@@ -2096,7 +2484,7 @@ def transition_complaint_status(
         to_status=to_status,
         changed_by=current_user.id,
         changed_role=current_user.role,
-        reason=reason_text,
+        reason=combined_reason,
     )
     log_audit(
         db=db,
@@ -2106,7 +2494,12 @@ def transition_complaint_status(
         entity_id=complaint_id,
         action="STATUS_TRANSITION",
         old_values={"status": current_status, "version": complaint["version"]},
-        new_values={"status": to_status, "version": updated["version"], "reason": reason_text},
+        new_values={
+            "status": to_status,
+            "version": updated["version"],
+            "blocker_reason": blocker_text if to_status == "BLOCKED" else None,
+            "reason": combined_reason,
+        },
     )
 
     db.commit()
@@ -3023,9 +3416,7 @@ def attach_complaint_media(
         uploaded_by=current_user.id,
         media_items=[payload],
     )[0]
-    attached["preview_url"] = build_media_preview_url(
-        request, attached["storage_bucket"], attached["object_key"]
-    )
+    resolve_media_preview_urls(request, [attached])
 
     log_audit(
         db=db,

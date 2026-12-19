@@ -260,6 +260,7 @@ CREATE TABLE IF NOT EXISTS complaints (
                                   'DUPLICATE_LINKED'
                               )
                           ),
+    blocker_reason        TEXT NULL,
     is_emergency          BOOLEAN NOT NULL DEFAULT FALSE,
     is_fire_service       BOOLEAN NOT NULL DEFAULT FALSE,
     is_sos_mode           BOOLEAN NOT NULL DEFAULT FALSE,
@@ -311,6 +312,10 @@ CREATE INDEX IF NOT EXISTS idx_complaints_assigned_team_id
 
 CREATE INDEX IF NOT EXISTS idx_complaints_municipality_id
     ON complaints (municipality_id);
+
+CREATE INDEX IF NOT EXISTS idx_complaints_blocked_holds
+    ON complaints (municipality_id, subdivision_id, updated_at DESC)
+    WHERE status = 'BLOCKED';
 
 -- Automatic updated_at maintenance trigger
 CREATE OR REPLACE FUNCTION set_complaints_updated_at()
@@ -369,6 +374,9 @@ CREATE TABLE IF NOT EXISTS complaint_media (
     mime_type       VARCHAR(100),
     file_size_bytes BIGINT CHECK (file_size_bytes IS NULL OR file_size_bytes >= 0),
     is_restricted   BOOLEAN NOT NULL DEFAULT FALSE,
+    capture_lat     DOUBLE PRECISION CHECK (capture_lat IS NULL OR (capture_lat BETWEEN -90.0 AND 90.0)),
+    capture_lng     DOUBLE PRECISION CHECK (capture_lng IS NULL OR (capture_lng BETWEEN -180.0 AND 180.0)),
+    captured_at     TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

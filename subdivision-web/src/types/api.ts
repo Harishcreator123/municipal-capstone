@@ -50,6 +50,19 @@ export interface Ward {
   center_lng: number | null;
 }
 
+export interface LocalTeam {
+  id: number;
+  subdivision_id: number;
+  subdivision_code: string;
+  subdivision_name: string;
+  municipality_id: number;
+  name: string;
+  specialty: string | null;
+  max_daily_tasks: number;
+  open_tasks_count?: number;
+  is_active: boolean;
+}
+
 export interface MediaUploadResponse {
   storage_bucket: string;
   object_key: string;
@@ -59,6 +72,9 @@ export interface MediaUploadResponse {
   media_stage: MediaStage;
   storage_provider: 'supabase' | 'local';
   preview_url: string;
+  capture_lat?: number | null;
+  capture_lng?: number | null;
+  captured_at?: string | null;
 }
 
 export interface ComplaintMediaItem {
@@ -72,6 +88,9 @@ export interface ComplaintMediaItem {
   mime_type: string | null;
   file_size_bytes: number | null;
   is_restricted?: boolean;
+  capture_lat?: number | null;
+  capture_lng?: number | null;
+  captured_at?: string | null;
   created_at: string;
   preview_url: string;
 }
@@ -133,6 +152,7 @@ export interface ComplaintSummary {
   assigned_team_name?: string | null;
   citizen_name?: string | null;
   status: string;
+  blocker_reason?: string | null;
   is_emergency: boolean;
   is_fire_service?: boolean;
   is_sos_mode?: boolean;
@@ -183,6 +203,19 @@ export interface AllowedTransition {
   requires_proof_check: boolean;
 }
 
+export interface AssignmentHistoryItem {
+  id: string;
+  assigned_by_name: string | null;
+  subdivision_id: number | null;
+  subdivision_name: string | null;
+  local_team_id: number | null;
+  local_team_name: string | null;
+  approved_deadline_at: string | null;
+  action_type?: 'ASSIGNED' | 'REASSIGNED';
+  reason: string | null;
+  created_at: string;
+}
+
 export interface ComplaintDetail extends ComplaintSummary {
   requires_completion_photo?: boolean;
   requires_inspection_report?: boolean;
@@ -191,6 +224,7 @@ export interface ComplaintDetail extends ComplaintSummary {
   citizen_email?: string | null;
   media: ComplaintMediaItem[];
   status_history: StatusHistoryItem[];
+  assignment_history?: AssignmentHistoryItem[];
   verification_reports: VerificationReportItem[];
   allowed_transitions: AllowedTransition[];
 }

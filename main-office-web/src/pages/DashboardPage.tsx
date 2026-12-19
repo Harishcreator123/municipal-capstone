@@ -405,6 +405,11 @@ export function DashboardPage() {
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500">
                   {analytics.pending_verification} awaiting office check
+                  {(analytics.blocked ?? 0) > 0 && (
+                    <span className="ml-1 font-bold text-rose-700">
+                      • {analytics.blocked} on field hold
+                    </span>
+                  )}
                 </div>
               </Link>
 
@@ -469,6 +474,69 @@ export function DashboardPage() {
                 </div>
               </div>
             </section>
+
+            {/* Active Field Hold Alerts (BLOCKED tickets reported by Subdivision / Field Crews) */}
+            {(analytics.blocked_holds?.length ?? 0) > 0 && (
+              <section className="rounded-2xl border-2 border-rose-300 bg-rose-50/80 p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <AlertOctagon className="h-5 w-5 text-rose-600" />
+                    <div>
+                      <h2 className="text-sm font-extrabold text-rose-950">
+                        Field Hold Alerts — {analytics.blocked_holds!.length} Blocked Ticket
+                        {analytics.blocked_holds!.length === 1 ? '' : 's'} Requiring Inter-Department Support
+                      </h2>
+                      <p className="text-xs text-rose-800">
+                        Subdivision crews have placed these work orders on hold pending external clearances, power shutdowns, or machinery.
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/complaints?status=BLOCKED"
+                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-rose-700"
+                  >
+                    View All Blocked
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+
+                <div className="mt-3.5 grid gap-2.5 md:grid-cols-2">
+                  {analytics.blocked_holds!.map((bh) => (
+                    <Link
+                      key={bh.id}
+                      to={`/complaints/${bh.id}`}
+                      title={bh.blocker_reason}
+                      className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-white p-3.5 text-xs shadow-sm transition hover:border-rose-400"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-slate-900">
+                            {bh.ticket_no}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                            Field Hold Alert
+                          </span>
+                          <PriorityBadge
+                            band={bh.priority_band}
+                            score={bh.priority_score}
+                            isEmergency={bh.is_emergency}
+                          />
+                        </div>
+                        <div className="mt-1 truncate font-bold text-slate-900">{bh.title}</div>
+                        <div className="mt-1 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-900 ring-1 ring-rose-200">
+                          Hold Reason: {bh.blocker_reason}
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          {bh.subdivision_name || 'Subdivision'}
+                          {bh.ward_number ? ` • Ward ${bh.ward_number} (${bh.ward_name})` : ''}
+                        </div>
+                      </div>
+                      <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-rose-600" />
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Category A-H Breakdown + Ticket Status Distribution */}
             <section className="grid gap-6 lg:grid-cols-12">

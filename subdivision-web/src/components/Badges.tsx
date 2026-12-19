@@ -9,9 +9,13 @@ const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
     label: 'Assigned (Needs Acceptance)',
     classes: 'bg-blue-50 text-blue-800 border-blue-300 ring-1 ring-blue-200',
   },
+  REASSIGNED: {
+    label: 'Crew Reassigned',
+    classes: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+  },
   ACCEPTED: { label: 'Accepted', classes: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
   IN_PROGRESS: { label: 'In Progress', classes: 'bg-violet-50 text-violet-700 border-violet-200' },
-  BLOCKED: { label: 'Blocked', classes: 'bg-rose-50 text-rose-700 border-rose-300' },
+  BLOCKED: { label: 'Blocked / On Hold', classes: 'bg-rose-50 text-rose-700 border-rose-300' },
   PENDING_VERIFICATION: {
     label: 'Submitted for Review',
     classes: 'bg-amber-50 text-amber-900 border-amber-300',
@@ -34,6 +38,10 @@ const STATUS_STYLES: Record<string, { label: string; classes: string }> = {
   },
   PENDING: { label: 'Pending Review', classes: 'bg-amber-50 text-amber-900 border-amber-300' },
 };
+
+export function getStatusLabel(status: string): string {
+  return STATUS_STYLES[status]?.label || status.replace(/_/g, ' ');
+}
 
 export function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_STYLES[status] || {
@@ -125,7 +133,7 @@ export function SlaCountdown({
     return (
       <span className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200 tabular-nums">
         <AlertTriangle className="h-3.5 w-3.5" />
-        OVERDUE {text}
+        Overdue by {text}
       </span>
     );
   }
@@ -138,7 +146,7 @@ export function SlaCountdown({
       }`}
     >
       <Clock className="h-3.5 w-3.5" />
-      SLA: {text} left
+      Due in {text}
     </span>
   );
 }

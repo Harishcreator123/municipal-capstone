@@ -678,6 +678,11 @@ def calculate_priority(
         or _is_yes_answer(checklist.get("high_footfall"))
         or _is_yes_answer(checklist.get("safety_hotspot"))
         or _is_yes_answer(checklist.get("near_water_or_school"))
+        or _is_yes_answer(checklist.get("accident_risk"))
+        or _is_yes_answer(checklist.get("child_safety_hazard"))
+        or _is_yes_answer(checklist.get("stagnant_water_present"))
+        or _is_yes_answer(checklist.get("blocking_traffic"))
+        or _is_yes_answer(checklist.get("valve_shutoff_needed"))
         or "50+" in str(checklist.get("affected_households", ""))
         or "arterial" in str(checklist.get("road_type", "")).lower()
         or "main" in str(checklist.get("road_type", "")).lower()
@@ -711,32 +716,40 @@ def calculate_priority(
     )
     if is_inherently_urgent:
         duplicate_boost = raw_duplicate_boost
+        duplicate_boost_capped = safe_dups * 4.0 > 10.0
     else:
         # Cap duplicate boost so duplicate count alone never pushes a routine ticket into URGENT (>= 75)
-        duplicate_boost = min(raw_duplicate_boost, max(0.0, 74.0 - score_without_dups))
+        max_non_urgent_boost = max(0.0, 74.0 - score_without_dups)
+        duplicate_boost = min(raw_duplicate_boost, max_non_urgent_boost)
+        duplicate_boost_capped = (safe_dups * 4.0) > duplicate_boost
 
-    raw_score = score_without_dups + duplicate_boost
+    pre_override_score = round(score_without_dups + duplicate_boost, 2)
+    raw_score = pre_override_score
 
     # 4. Auto-escalation to CRITICAL FAST-TRACK (URGENT)
     emergency_override = False
     emergency_reason: str | None = None
     fast_track_tier = "STANDARD"
+    floor_target = 0.0
 
     if is_sos_mode:
         emergency_override = True
         fast_track_tier = "CRITICAL FAST-TRACK"
         emergency_reason = "1-Tap Emergency SOS Mode dispatched — immediate officer callback required"
-        raw_score = max(raw_score, 98.0)
+        floor_target = 98.0
+        raw_score = max(raw_score, floor_target)
     elif is_fire_service:
         emergency_override = True
         fast_track_tier = "CRITICAL FAST-TRACK"
         emergency_reason = "Category H Fire Services & Emergency Rescue fast-track triggered"
-        raw_score = max(raw_score, 95.0)
+        floor_target = 95.0
+        raw_score = max(raw_score, floor_target)
     elif effective_severity >= 5:
         emergency_override = True
         fast_track_tier = "CRITICAL FAST-TRACK"
         emergency_reason = "Critical Severity 5/5 subcategory auto-escalated to CRITICAL FAST-TRACK"
-        raw_score = max(raw_score, 90.0)
+        floor_target = 90.0
+        raw_score = max(raw_score, floor_target)
     elif score_without_dups >= 85.0:
         emergency_override = True
         fast_track_tier = "CRITICAL FAST-TRACK"
@@ -745,9 +758,13 @@ def calculate_priority(
         emergency_override = True
         fast_track_tier = "CRITICAL FAST-TRACK"
         emergency_reason = "Explicit Civic Emergency flag set at intake"
-        raw_score = max(raw_score, 90.0)
+        floor_target = 90.0
+        raw_score = max(raw_score, floor_target)
 
     final_score = round(max(0.0, min(100.0, raw_score)), 2)
+    emergency_floor_boost = round(max(0.0, final_score - min(100.0, pre_override_score)), 2)
+    pre_cap_total = round(pre_override_score + emergency_floor_boost, 2)
+    capped_at_100 = pre_cap_total > 100.0
 
     if final_score >= 75.0 or emergency_override:
         priority_band = "URGENT"
@@ -762,22 +779,108 @@ def calculate_priority(
         "is_sos_mode": is_sos_mode,
         "fast_track_tier": fast_track_tier,
         "subcategory_severity": effective_severity,
-        "category_base_score": base_score,
-        "emergency_trigger_score": emergency_trigger_score,
+        "category_base_score": round(base_score, 2),
+        "emergency_trigger_score": round(emergency_trigger_score, 2),
         "emergency_trigger_hits": emergency_trigger_hits,
-        "proximity_exposure_bonus": proximity_bonus,
+        "proximity_exposure_bonus": round(proximity_bonus, 2),
         "keyword_score": round(keyword_score, 2),
         "matched_keywords": matched_primary + matched_secondary,
         "checklist_score": round(emergency_trigger_score + proximity_bonus, 2),
         "checklist_factors": checklist_factors,
         "duplicate_count": safe_dups,
         "duplicate_boost": round(duplicate_boost, 2),
+        "duplicate_boost_capped": duplicate_boost_capped,
+        "emergency_floor_boost": emergency_floor_boost,
         "emergency_override": emergency_override,
         "emergency_reason": emergency_reason,
+        "pre_cap_total": pre_cap_total,
+        "capped_at_100": capped_at_100,
         "final_score": final_score,
         "priority_band": priority_band,
     }
     return final_score, priority_band, priority_reason
+
+
+def normalize_priority_reason(
+    raw_reason: Mapping[str, Any] | None,
+    *,
+    priority_score: float,
+    category_code: str,
+    subcategory_severity: int | None = None,
+    is_emergency: bool = False,
+    checklist_responses: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Normalize legacy/seeded and modern priority_reason dicts so UI cards sum cleanly to priority_score."""
+    reason: dict[str, Any] = dict(raw_reason or {})
+    code = str(reason.get("category_code") or category_code or "G").strip().upper()
+    score_val = round(float(priority_score or 0.0), 2)
+
+    # 1. Severity Base (handle legacy seeded `base_severity` vs modern `category_base_score`)
+    base_val = reason.get("category_base_score")
+    if base_val is None and reason.get("base_severity") is not None:
+        base_val = float(reason["base_severity"])
+    elif base_val is None:
+        eff_sev = (
+            max(1, min(5, int(subcategory_severity)))
+            if subcategory_severity is not None
+            else DEFAULT_CATEGORY_SEVERITY.get(code, 2)
+        )
+        base_val = float(eff_sev * 15)
+    else:
+        base_val = float(base_val)
+
+    # 2. Emergency Triggers & Proximity / Risk
+    has_modern_split = (
+        "emergency_trigger_score" in reason or "proximity_exposure_bonus" in reason
+    )
+    if has_modern_split:
+        emerg_trig = float(reason.get("emergency_trigger_score") or 0.0)
+        prox_bonus = float(reason.get("proximity_exposure_bonus") or 0.0)
+    else:
+        # Legacy seeded tickets stored combined `checklist_score` without separate split
+        emerg_trig = 0.0
+        prox_bonus = float(reason.get("checklist_score") or 0.0)
+
+    keyword_val = float(reason.get("keyword_score") or 0.0)
+    dup_boost = float(reason.get("duplicate_boost") or 0.0)
+
+    # 3. Urgent Floor / Emergency Boost
+    if reason.get("emergency_floor_boost") is not None:
+        emerg_floor = float(reason["emergency_floor_boost"])
+    elif reason.get("emergency_boost") is not None:
+        emerg_floor = float(reason["emergency_boost"])
+    else:
+        component_sum = round(base_val + emerg_trig + prox_bonus + keyword_val + dup_boost, 2)
+        if score_val > component_sum and (is_emergency or reason.get("emergency_override")):
+            emerg_floor = round(score_val - component_sum, 2)
+        else:
+            emerg_floor = 0.0
+
+    # If a legacy/partial row still has a positive remainder attributable to proximity/checklist risk
+    subtotal = round(base_val + emerg_trig + prox_bonus + keyword_val + dup_boost + emerg_floor, 2)
+    if prox_bonus == 0.0 and subtotal < score_val:
+        checklist = dict(checklist_responses or {})
+        if _is_yes_answer(checklist.get("near_sensitive_zone")) or _is_yes_answer(
+            checklist.get("accident_risk")
+        ):
+            prox_bonus = round(min(10.0, score_val - subtotal), 2)
+            subtotal = round(subtotal + prox_bonus, 2)
+
+    pre_cap_total = round(float(reason.get("pre_cap_total") or subtotal), 2)
+    capped_at_100 = bool(reason.get("capped_at_100") or (pre_cap_total > 100.0 and score_val == 100.0))
+
+    reason["category_code"] = code
+    reason["category_base_score"] = round(base_val, 2)
+    reason["emergency_trigger_score"] = round(emerg_trig, 2)
+    reason["proximity_exposure_bonus"] = round(prox_bonus, 2)
+    reason["keyword_score"] = round(keyword_val, 2)
+    reason["duplicate_boost"] = round(dup_boost, 2)
+    reason["duplicate_boost_capped"] = bool(reason.get("duplicate_boost_capped", False))
+    reason["emergency_floor_boost"] = round(emerg_floor, 2)
+    reason["pre_cap_total"] = pre_cap_total
+    reason["capped_at_100"] = capped_at_100
+    reason["final_score"] = score_val
+    return reason
 
 
 def _tokenize(text_value: str) -> set[str]:

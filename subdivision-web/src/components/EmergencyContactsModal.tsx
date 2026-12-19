@@ -109,7 +109,7 @@ export function EmergencyContactsModal({
         municipalityId,
         subdivisionId: subdivisionId ?? undefined,
         includeInactive: canEdit,
-        includePending: true,
+        includePending: canEdit,
       });
       setMainOfficeContacts(data.main_office_contacts);
       setSubdivisionContacts(data.subdivision_contacts);

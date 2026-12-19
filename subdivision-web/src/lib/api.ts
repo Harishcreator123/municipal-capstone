@@ -5,6 +5,7 @@ import type {
   ComplaintSummary,
   EmergencyContact,
   EmergencyContactsResponse,
+  LocalTeam,
   MediaStage,
   MediaUploadResponse,
   UserProfile,
@@ -176,27 +177,61 @@ export const api = {
     return apiRequest<ComplaintDetail>(`/api/complaints/${complaintId}`);
   },
 
-  // FSM status updates with optimistic locking
+  // Active local field crews strictly scoped to the logged-in user's subdivision
+  getLocalTeams(): Promise<LocalTeam[]> {
+    return apiRequest<LocalTeam[]>('/api/master/local-teams');
+  },
+
+  // Subdivision Supervisor crew assignment / reassignment within own subdivision
+  assignLocalTeam(
+    complaintId: string,
+    payload: {
+      local_team_id: number;
+      instructions?: string | null;
+      expected_version?: number;
+    }
+  ): Promise<{
+    complaint: { id: string; status: string; assigned_team_id: number; assigned_team_name: string; version: number };
+    is_reassignment?: boolean;
+  }> {
+    return apiRequest(`/api/complaints/${complaintId}/assign-team`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Status updates (expected_version passed silently)
   transitionStatus(
     complaintId: string,
-    payload: { to_status: string; expected_version: number; reason?: string | null }
-  ): Promise<{ id: string; ticket_no: string; status: string; version: number }> {
+    payload: {
+      to_status: string;
+      expected_version: number;
+      reason?: string | null;
+      blocker_reason?: string | null;
+    }
+  ): Promise<{ id: string; ticket_no: string; status: string; blocker_reason?: string | null; version: number }> {
     return apiRequest(`/api/complaints/${complaintId}/status`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
   },
 
-  // Step 1: upload raw file to storage
+  // Step 1: upload raw file to secure municipal storage (with optional GPS geo-stamp)
   uploadMedia(
     file: File,
     mediaStage: MediaStage,
-    complaintId?: string
+    complaintId?: string,
+    geo?: { capture_lat: number; capture_lng: number; captured_at?: string } | null
   ): Promise<MediaUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('media_stage', mediaStage);
     if (complaintId) formData.append('complaint_id', complaintId);
+    if (geo) {
+      formData.append('capture_lat', String(geo.capture_lat));
+      formData.append('capture_lng', String(geo.capture_lng));
+      if (geo.captured_at) formData.append('captured_at', geo.captured_at);
+    }
     return apiRequest<MediaUploadResponse>('/api/media/upload', {
       method: 'POST',
       body: formData,
@@ -214,6 +249,9 @@ export const api = {
       mime_type: string;
       file_size_bytes: number;
       is_restricted?: boolean;
+      capture_lat?: number | null;
+      capture_lng?: number | null;
+      captured_at?: string | null;
     }
   ): Promise<ComplaintMediaItem> {
     return apiRequest<ComplaintMediaItem>(`/api/complaints/${complaintId}/media`, {

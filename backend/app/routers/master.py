@@ -197,6 +197,7 @@ class LocalTeamOut(BaseModel):
     name: str
     specialty: str | None = None
     max_daily_tasks: int
+    open_tasks_count: int = 0
     is_active: bool
 
 
@@ -561,6 +562,93 @@ def list_teams(
         .all()
     )
     return [LocalTeamOut(**dict(row)) for row in rows]
+
+
+@router.get(
+    "/local-teams",
+    response_model=list[LocalTeamOut],
+    summary="List active local field crews strictly scoped to the logged-in user's subdivision",
+)
+def list_scoped_local_teams(
+    subdivision_id: int | None = Query(default=None, gt=0),
+    municipality_id: int | None = Query(default=None, gt=0),
+    current_user: AuthenticatedUser = Depends(
+        require_roles("SUBDIVISION", "LOCAL_TEAM", "MAIN_OFFICE", "SYSTEM_ADMIN")
+    ),
+    db: Session = Depends(get_db),
+) -> list[LocalTeamOut]:
+    conditions: list[str] = ["lt.is_active = TRUE"]
+    params: dict[str, Any] = {}
+
+    if current_user.role == "SUBDIVISION":
+        if current_user.subdivision_id is None:
+            return []
+        # Strictly lock SUBDIVISION users to their own subdivision_id
+        conditions.append("lt.subdivision_id = :user_sub_id")
+        params["user_sub_id"] = current_user.subdivision_id
+    elif current_user.role == "LOCAL_TEAM":
+        if current_user.local_team_id is None:
+            return []
+        conditions.append("lt.id = :user_team_id")
+        params["user_team_id"] = current_user.local_team_id
+    elif current_user.role == "MAIN_OFFICE":
+        if current_user.municipality_id is not None:
+            conditions.append("s.municipality_id = :user_muni_id")
+            params["user_muni_id"] = current_user.municipality_id
+        if subdivision_id is not None:
+            conditions.append("lt.subdivision_id = :subdivision_id")
+            params["subdivision_id"] = subdivision_id
+    else:
+        if municipality_id is not None:
+            conditions.append("s.municipality_id = :municipality_id")
+            params["municipality_id"] = municipality_id
+        if subdivision_id is not None:
+            conditions.append("lt.subdivision_id = :subdivision_id")
+            params["subdivision_id"] = subdivision_id
+
+    where_clause = " AND ".join(conditions)
+    rows = (
+        db.execute(
+            text(
+                f"""
+                SELECT
+                    lt.id,
+                    lt.subdivision_id,
+                    s.code AS subdivision_code,
+                    s.name AS subdivision_name,
+                    s.municipality_id,
+                    lt.name,
+                    lt.specialty,
+                    lt.max_daily_tasks,
+                    lt.is_active,
+                    COUNT(c.id) FILTER (
+                        WHERE c.status NOT IN ('CLOSED', 'CANCELLED', 'DUPLICATE_LINKED')
+                    ) AS open_tasks_count
+                FROM local_teams lt
+                JOIN subdivisions s ON s.id = lt.subdivision_id
+                LEFT JOIN complaints c ON c.assigned_team_id = lt.id
+                WHERE {where_clause}
+                GROUP BY
+                    lt.id, lt.subdivision_id, s.code, s.name,
+                    s.municipality_id, lt.name, lt.specialty,
+                    lt.max_daily_tasks, lt.is_active
+                ORDER BY open_tasks_count ASC, lt.name ASC, lt.id ASC
+                """
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+    return [
+        LocalTeamOut(
+            **{
+                **dict(row),
+                "open_tasks_count": int(row["open_tasks_count"] or 0),
+            }
+        )
+        for row in rows
+    ]
 
 
 @router.get(

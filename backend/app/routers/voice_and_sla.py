@@ -20,10 +20,12 @@ from app.database import get_db
 from app.routers.complaints import (
     VALID_CATEGORIES,
     MediaAttachmentIn,
+    _table_has_column,
     attach_media_items,
     build_media_preview_url,
     create_complaint_with_daa,
     log_audit,
+    resolve_media_preview_urls,
 )
 from app.routers.media import (
     _build_object_key,
@@ -311,10 +313,11 @@ def lookup_voice_ticket(
             "mime_type": m["mime_type"],
             "file_size_bytes": m["file_size_bytes"],
             "created_at": m["created_at"].isoformat() if m["created_at"] else None,
-            "preview_url": build_media_preview_url(request, m["storage_bucket"], m["object_key"]),
+            "preview_url": "",
         }
         for m in media_rows
     ]
+    resolve_media_preview_urls(request, existing_media)
 
     return {
         "complaint_id": str(row["id"]),
@@ -574,6 +577,7 @@ def get_dashboard_analytics(
                     ) AS overdue,
                     COUNT(*) FILTER (WHERE c.status = 'CLOSED') AS closed,
                     COUNT(*) FILTER (WHERE c.status = 'PENDING_VERIFICATION') AS pending_verification,
+                    COUNT(*) FILTER (WHERE c.status = 'BLOCKED') AS blocked,
                     COUNT(*) FILTER (WHERE c.status = 'DUPLICATE_LINKED') AS duplicate_linked
                 FROM complaints c
                 WHERE {where_clause}
@@ -779,6 +783,59 @@ def get_dashboard_analytics(
             }
         )
 
+    # Active Field Holds (BLOCKED tickets with structured blocker_reason)
+    has_blocker_col = _table_has_column(db, "complaints", "blocker_reason")
+    blocker_expr = (
+        """COALESCE(
+            NULLIF(TRIM(c.blocker_reason), ''),
+            (
+                SELECT sh.reason
+                FROM status_history sh
+                WHERE sh.complaint_id = c.id AND sh.to_status = 'BLOCKED'
+                ORDER BY sh.created_at DESC
+                LIMIT 1
+            )
+        )"""
+        if has_blocker_col
+        else """(
+            SELECT sh.reason
+            FROM status_history sh
+            WHERE sh.complaint_id = c.id AND sh.to_status = 'BLOCKED'
+            ORDER BY sh.created_at DESC
+            LIMIT 1
+        )"""
+    )
+    blocked_hold_rows = (
+        db.execute(
+            text(
+                f"""
+                SELECT
+                    c.id,
+                    c.ticket_no,
+                    c.title,
+                    c.priority_band,
+                    c.priority_score,
+                    c.is_emergency,
+                    {blocker_expr} AS blocker_reason,
+                    s.name AS subdivision_name,
+                    w.ward_number,
+                    w.name AS ward_name,
+                    c.updated_at
+                FROM complaints c
+                LEFT JOIN subdivisions s ON s.id = c.subdivision_id
+                LEFT JOIN wards w ON w.id = c.ward_id
+                WHERE {where_clause}
+                  AND c.status = 'BLOCKED'
+                ORDER BY c.priority_score DESC, c.updated_at DESC
+                LIMIT 20
+                """
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+
     return {
         "total": total_count,
         "open": open_count,
@@ -786,6 +843,23 @@ def get_dashboard_analytics(
         "overdue": overdue_count,
         "closed": int(kpi_row["closed"]),
         "pending_verification": int(kpi_row["pending_verification"]),
+        "blocked": int(kpi_row["blocked"]),
+        "blocked_holds": [
+            {
+                "id": str(b["id"]),
+                "ticket_no": b["ticket_no"],
+                "title": b["title"],
+                "priority_band": b["priority_band"],
+                "priority_score": float(b["priority_score"] or 0.0),
+                "is_emergency": bool(b["is_emergency"]),
+                "blocker_reason": b["blocker_reason"] or "Field dependency hold active",
+                "subdivision_name": b["subdivision_name"],
+                "ward_number": b["ward_number"],
+                "ward_name": b["ward_name"],
+                "updated_at": b["updated_at"].isoformat() if b["updated_at"] else None,
+            }
+            for b in blocked_hold_rows
+        ],
         "duplicate_linked": int(kpi_row["duplicate_linked"]),
         "pending_emergency_approvals": pending_emergency_approvals,
         "sla_compliance_pct": sla_compliance_pct,

@@ -4,10 +4,14 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
+  Camera,
+  CheckCircle2,
   List,
   Loader2,
   Map as MapIcon,
   MapPin,
+  Navigation,
+  PauseCircle,
   PhoneCall,
   RefreshCw,
   Search,
@@ -43,11 +47,16 @@ export function WorkOrderQueuePage() {
   const [wards, setWards] = useState<Ward[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [quickAcceptingId, setQuickAcceptingId] = useState<string | null>(null);
+  const [quickNotice, setQuickNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>('ALL');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [search, setSearch] = useState('');
   const [contactsOpen, setContactsOpen] = useState(false);
+
+  const isLocalTeam = user?.role === 'LOCAL_TEAM';
+  const canManageContacts = user?.role === 'SUBDIVISION' || user?.role === 'SYSTEM_ADMIN';
 
   const loadTasks = async () => {
     setLoading(true);
@@ -69,6 +78,25 @@ export function WorkOrderQueuePage() {
   useEffect(() => {
     loadTasks();
   }, []);
+
+  const handleQuickAcceptTask = async (task: ComplaintSummary) => {
+    setError(null);
+    setQuickNotice(null);
+    setQuickAcceptingId(task.id);
+    try {
+      await api.transitionStatus(task.id, {
+        to_status: 'ACCEPTED',
+        expected_version: task.version,
+        reason: 'Task accepted by local field crew on mobile view.',
+      });
+      setQuickNotice(`Accepted ${task.ticket_no}. Tap "Execute Task" when ready to begin work.`);
+      await loadTasks();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not accept work order.');
+    } finally {
+      setQuickAcceptingId(null);
+    }
+  };
 
   const tabCounts = useMemo(() => {
     const counts: Record<TabKey, number> = {
@@ -118,23 +146,28 @@ export function WorkOrderQueuePage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Field Work-Order Queue
+            {isLocalTeam ? 'My Crew Field Tasks' : 'Field Work-Order Queue'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             {user?.role === 'SUBDIVISION'
-              ? `Showing tasks routed to your Subdivision (#${user.subdivision_id ?? '—'}).`
+              ? `Showing tasks routed to your Subdivision (#${user.subdivision_id ?? '—'}). Open any ticket to assign a local crew.`
               : `Showing work orders dispatched directly to your Local Field Team (#${user?.local_team_id ?? '—'}).`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Role-based Emergency Contacts button: SUBDIVISION manages Tier-2; LOCAL_TEAM gets read-only Quick-Dial */}
           <button
             type="button"
             onClick={() => setContactsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 shadow-sm hover:bg-red-100"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold shadow-sm transition ${
+              canManageContacts
+                ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-red-700'
+            }`}
           >
             <PhoneCall className="h-3.5 w-3.5 text-red-600" />
-            Emergency Duty Contacts
+            {canManageContacts ? 'Emergency Duty Contacts' : 'Quick-Dial Helplines'}
           </button>
 
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
@@ -184,7 +217,7 @@ export function WorkOrderQueuePage() {
             <span>
               {activeSosCount} active <strong>SOS FAST-TRACK</strong> emergency work order
               {activeSosCount === 1 ? '' : 's'} pinned at the top of your queue — call citizen and
-              dispatch immediately.
+              mobilize immediately.
             </span>
           </div>
           <span className="rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white">
@@ -210,6 +243,13 @@ export function WorkOrderQueuePage() {
           >
             View Rework Tasks
           </button>
+        </div>
+      )}
+
+      {quickNotice && (
+        <div className="flex items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          <span>{quickNotice}</span>
         </div>
       )}
 
@@ -278,17 +318,24 @@ export function WorkOrderQueuePage() {
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
           <p className="text-sm font-bold text-slate-800">No work orders in this tab.</p>
           <p className="mt-1 text-xs text-slate-500">
-            Switch tabs or click Refresh to check for newly dispatched assignments from Main Office.
+            Switch tabs or click Refresh to check for newly dispatched assignments.
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={`grid gap-4 ${isLocalTeam ? 'md:grid-cols-2' : 'md:grid-cols-2'}`}>
           {visibleTasks.map((task) => {
             const isSos = Boolean(task.is_sos_mode);
             const isCriticalFastTrack =
               isSos || task.priority_reason?.fast_track_tier === 'CRITICAL FAST-TRACK';
             const isRework = task.status === 'RETURNED_FOR_REWORK';
             const isAssigned = task.status === 'ASSIGNED';
+            const isBlocked = task.status === 'BLOCKED';
+            const hasCoords = task.latitude != null && task.longitude != null;
+            const mapsUrl = hasCoords
+              ? `https://www.google.com/maps/dir/?api=1&destination=${task.latitude},${task.longitude}`
+              : null;
+            const callNumber = task.citizen_callback_phone;
+
             return (
               <div
                 key={task.id}
@@ -297,22 +344,21 @@ export function WorkOrderQueuePage() {
                     ? 'border-red-400 bg-red-50/45 ring-2 ring-red-200 hover:border-red-600'
                     : isCriticalFastTrack
                       ? 'border-rose-300 bg-rose-50/30 ring-1 ring-rose-200 hover:border-rose-500'
-                      : isRework
-                        ? 'border-orange-300 bg-white ring-1 ring-orange-200 hover:border-field-600'
-                        : isAssigned
-                          ? 'border-blue-300 bg-white ring-1 ring-blue-100 hover:border-field-600'
-                          : 'border-slate-200 bg-white hover:border-field-600'
+                      : isBlocked
+                        ? 'border-rose-300 bg-rose-50/25 ring-1 ring-rose-200 hover:border-rose-500'
+                        : isRework
+                          ? 'border-orange-300 bg-white ring-1 ring-orange-200 hover:border-field-600'
+                          : isAssigned
+                            ? 'border-blue-300 bg-white ring-1 ring-blue-100 hover:border-field-600'
+                            : 'border-slate-200 bg-white hover:border-field-600'
                 }`}
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        to={`/tasks/${task.id}`}
-                        className="font-mono text-xs font-extrabold text-field-800 hover:underline"
-                      >
+                      <span className="font-mono text-xs font-extrabold text-field-800">
                         {task.ticket_no}
-                      </Link>
+                      </span>
                       {isSos ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
                           <Siren className="h-3 w-3 animate-pulse" />
@@ -334,13 +380,19 @@ export function WorkOrderQueuePage() {
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <StatusBadge status={task.status} />
-                    {task.citizen_callback_phone && (
+                    {isBlocked && task.blocker_reason && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-900 ring-1 ring-rose-300">
+                        <PauseCircle className="h-3 w-3 text-rose-600" />
+                        Hold: {task.blocker_reason}
+                      </span>
+                    )}
+                    {!isLocalTeam && callNumber && (
                       <a
-                        href={`tel:${task.citizen_callback_phone.replace(/[^+\d]/g, '')}`}
+                        href={`tel:${callNumber.replace(/[^+\d]/g, '')}`}
                         className="inline-flex items-center gap-1 rounded-md bg-red-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-red-900 ring-1 ring-red-300 hover:bg-red-200"
                       >
                         <PhoneCall className="h-3 w-3" />
-                        Call Citizen: {task.citizen_callback_phone}
+                        Call Citizen: {callNumber}
                       </a>
                     )}
                   </div>
@@ -355,31 +407,106 @@ export function WorkOrderQueuePage() {
                   </Link>
                 </div>
 
-                <div className="mt-4 space-y-2 border-t border-slate-100 pt-3.5 text-xs text-slate-600">
-                  <div className="flex items-start gap-1.5">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
-                    <span>
-                      {task.ward_number ? `Ward ${task.ward_number} (${task.ward_name})` : task.municipality_name}
-                      {task.landmark ? ` — ${task.landmark}` : ''}
-                    </span>
-                  </div>
+                {/* Simplified Mobile-First Large Tap Targets for LOCAL_TEAM */}
+                {isLocalTeam ? (
+                  <div className="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
+                    <div className="flex items-start gap-1.5 text-xs text-slate-700">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                      <span className="font-medium">
+                        {task.ward_number
+                          ? `Ward ${task.ward_number} (${task.ward_name})`
+                          : task.municipality_name}
+                        {task.landmark ? ` — ${task.landmark}` : ''}
+                      </span>
+                    </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                      <Users className="h-3.5 w-3.5 text-slate-400" />
-                      {task.assigned_team_name || 'Subdivision Pool'}
-                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {mapsUrl && (
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-3 text-xs font-extrabold text-emerald-900 shadow-sm active:scale-[0.99] hover:bg-emerald-100"
+                        >
+                          <Navigation className="h-4 w-4 text-emerald-700" />
+                          Google Maps Directions
+                        </a>
+                      )}
+
+                      {callNumber && (
+                        <a
+                          href={`tel:${callNumber.replace(/[^+\d]/g, '')}`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 py-3 text-xs font-extrabold text-red-900 shadow-sm active:scale-[0.99] hover:bg-red-100"
+                        >
+                          <PhoneCall className="h-4 w-4 text-red-600" />
+                          Call Citizen
+                        </a>
+                      )}
+
+                      {isAssigned && (
+                        <button
+                          type="button"
+                          disabled={quickAcceptingId === task.id}
+                          onClick={() => handleQuickAcceptTask(task)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-field-600 px-3 py-3 text-xs font-extrabold text-white shadow-sm active:scale-[0.99] hover:bg-field-700 disabled:opacity-60"
+                        >
+                          {quickAcceptingId === task.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-4 w-4" />
+                          )}
+                          Accept Task
+                        </button>
+                      )}
+
+                      <Link
+                        to={`/tasks/${task.id}#proof-upload`}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-3 text-xs font-extrabold text-indigo-900 shadow-sm active:scale-[0.99] hover:bg-indigo-100"
+                      >
+                        <Camera className="h-4 w-4 text-indigo-700" />
+                        Upload Completion Photo
+                      </Link>
+                    </div>
+
                     <Link
                       to={`/tasks/${task.id}`}
-                      className={`inline-flex items-center gap-1 font-bold ${
-                        isSos ? 'text-red-700 hover:text-red-800' : 'text-field-700 hover:text-field-800'
+                      className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition ${
+                        isSos ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-900 hover:bg-slate-800'
                       }`}
                     >
-                      {isSos ? 'Open SOS Task' : 'Execute Task'}
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      {isSos ? 'Open SOS Work Order' : 'Open Full Task Details'}
+                      <ArrowRight className="h-4 w-4" />
                     </Link>
                   </div>
-                </div>
+                ) : (
+                  <div className="mt-4 space-y-2 border-t border-slate-100 pt-3.5 text-xs text-slate-600">
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      <span>
+                        {task.ward_number
+                          ? `Ward ${task.ward_number} (${task.ward_name})`
+                          : task.municipality_name}
+                        {task.landmark ? ` — ${task.landmark}` : ''}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                        <Users className="h-3.5 w-3.5 text-slate-400" />
+                        {task.assigned_team_name || 'Unassigned — Subdivision Pool'}
+                      </span>
+                      <Link
+                        to={`/tasks/${task.id}`}
+                        className={`inline-flex items-center gap-1 font-bold ${
+                          isSos ? 'text-red-700 hover:text-red-800' : 'text-field-700 hover:text-field-800'
+                        }`}
+                      >
+                        {isSos ? 'Open SOS Task' : 'Manage & Execute'}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -391,7 +518,7 @@ export function WorkOrderQueuePage() {
         onClose={() => setContactsOpen(false)}
         municipalityId={user?.municipality_id ?? null}
         subdivisionId={user?.subdivision_id ?? null}
-        canEdit={user?.role === 'SUBDIVISION' || user?.role === 'SYSTEM_ADMIN'}
+        canEdit={canManageContacts}
       />
     </div>
   );

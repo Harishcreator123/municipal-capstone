@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertOctagon,
   ArrowLeft,
   Building2,
   CalendarClock,
@@ -66,6 +67,18 @@ const ACTIVE_REASSIGN_STATUSES = new Set([
   'RETURNED_FOR_REWORK',
 ]);
 
+function isImageMedia(media: ComplaintMediaItem): boolean {
+  if (media.mime_type?.toLowerCase().startsWith('image/')) return true;
+  const name = (media.file_name || media.object_key || '').toLowerCase();
+  return /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/.test(name);
+}
+
+function isVideoMedia(media: ComplaintMediaItem): boolean {
+  if (media.mime_type?.toLowerCase().startsWith('video/')) return true;
+  const name = (media.file_name || media.object_key || '').toLowerCase();
+  return /\.(mp4|webm|mov|m4v|ogg)$/.test(name);
+}
+
 function MediaPreviewCard({
   media,
   onOpenLightbox,
@@ -76,8 +89,14 @@ function MediaPreviewCard({
   compact?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
-  const isImg = Boolean(media.mime_type?.startsWith('image/'));
-  const isVid = Boolean(media.mime_type?.startsWith('video/'));
+
+  useEffect(() => {
+    setBroken(false);
+  }, [media.preview_url]);
+
+  const isImg = isImageMedia(media);
+  const isVid = isVideoMedia(media);
+  const hasGeoTag = media.capture_lat != null && media.capture_lng != null;
   const heightCls = compact ? 'h-32' : 'h-40';
 
   return (
@@ -102,9 +121,16 @@ function MediaPreviewCard({
             <img
               src={media.preview_url}
               alt={media.file_name || 'Evidence'}
+              loading="lazy"
               onError={() => setBroken(true)}
               className={`${heightCls} w-full object-cover transition duration-200 group-hover:scale-[1.02]`}
             />
+            {hasGeoTag && (
+              <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600/95 px-2 py-0.5 text-[10px] font-extrabold text-white shadow">
+                <MapPin className="h-2.5 w-2.5" />
+                Geo-Tagged
+              </span>
+            )}
             <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-slate-900/75 px-2 py-1 text-[10px] font-bold text-white opacity-0 backdrop-blur transition group-hover:opacity-100">
               <ZoomIn className="h-3 w-3" />
               Preview
@@ -165,8 +191,18 @@ function MediaPreviewCard({
         <div className="mt-1 truncate font-bold text-slate-800">
           {media.file_name || media.object_key}
         </div>
-        <div className="text-[11px] text-slate-500">
-          {media.uploaded_by_name || 'User'} • {formatDateTime(media.created_at)}
+        {hasGeoTag && (
+          <div className="mt-1 inline-flex flex-wrap items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+            <MapPin className="h-3 w-3 shrink-0 text-emerald-600" />
+            <span>Geo-Tagged On-Site Proof</span>
+            <span className="font-mono font-semibold text-emerald-700">
+              ({media.capture_lat!.toFixed(5)}, {media.capture_lng!.toFixed(5)})
+            </span>
+          </div>
+        )}
+        <div className="mt-0.5 text-[11px] text-slate-500">
+          {media.uploaded_by_name || 'User'} •{' '}
+          {formatDateTime(media.captured_at || media.created_at)}
         </div>
       </div>
     </div>
@@ -589,6 +625,45 @@ export function ComplaintTriagePage() {
   const isCriticalFastTrack =
     isSosMode || reason.fast_track_tier === 'CRITICAL FAST-TRACK';
   const callbackPhone = detail.citizen_callback_phone || detail.citizen_phone;
+  const activeBlockerReason =
+    detail.blocker_reason ||
+    [...detail.status_history].reverse().find((h) => h.to_status === 'BLOCKED')?.reason ||
+    null;
+
+  // Normalized DAA priority score components that sum transparently to priority_score
+  const daaSeverityBase = Number(reason.category_base_score ?? reason.base_severity ?? 0);
+  const daaEmergencyTriggers = Number(reason.emergency_trigger_score ?? 0);
+  const daaProximityRisk = Number(reason.proximity_exposure_bonus ?? 0);
+  const daaKeywordScore = Number(reason.keyword_score ?? 0);
+  const daaDuplicateBoost = Number(reason.duplicate_boost ?? 0);
+  const daaUrgentFloorBoost = Number(reason.emergency_floor_boost ?? reason.emergency_boost ?? 0);
+  const daaRawSum =
+    Math.round(
+      (daaSeverityBase +
+        daaEmergencyTriggers +
+        daaProximityRisk +
+        daaKeywordScore +
+        daaDuplicateBoost +
+        daaUrgentFloorBoost) *
+        100
+    ) / 100;
+  const daaUpvoteDelta =
+    detail.upvote_count && detail.upvote_count > 0 && detail.priority_score > daaRawSum
+      ? Math.round((detail.priority_score - daaRawSum) * 100) / 100
+      : 0;
+  const daaPreCapSum = Math.round((daaRawSum + daaUpvoteDelta) * 100) / 100;
+  const daaCappedAt100 = Boolean(
+    reason.capped_at_100 || (daaPreCapSum > 100 && Number(detail.priority_score) >= 100)
+  );
+  const daaAddends: Array<{ label: string; value: number }> = [
+    { label: 'Severity Base', value: daaSeverityBase },
+    { label: 'Emergency Triggers', value: daaEmergencyTriggers },
+    { label: 'Proximity / Risk', value: daaProximityRisk },
+    { label: 'Keywords', value: daaKeywordScore },
+    { label: 'Duplicates', value: daaDuplicateBoost },
+    { label: 'Urgent Floor', value: daaUrgentFloorBoost },
+    ...(daaUpvoteDelta > 0 ? [{ label: 'Citizen Upvotes', value: daaUpvoteDelta }] : []),
+  ].filter((part) => part.value > 0);
 
   const isUnassignedState = UNASSIGNED_STATUSES.has(detail.status);
   const isActiveReassignState = ACTIVE_REASSIGN_STATUSES.has(detail.status);
@@ -688,6 +763,33 @@ export function ComplaintTriagePage() {
                 </span>
               </a>
             )}
+          </div>
+        </section>
+      )}
+
+      {/* Field Hold Alert Banner when BLOCKED by Subdivision / Local Crew */}
+      {detail.status === 'BLOCKED' && (
+        <section className="rounded-3xl border-2 border-rose-400 bg-rose-50 p-5 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-600 text-white">
+              <AlertOctagon className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-white">
+                  Field Hold Alert
+                </span>
+                <span className="text-xs font-bold text-rose-900">
+                  Subdivision work order is currently on hold
+                </span>
+              </div>
+              <p className="mt-1.5 text-sm font-bold text-rose-950">
+                {activeBlockerReason || 'Hold reason recorded in status history below.'}
+              </p>
+              <p className="mt-1 text-xs text-rose-800">
+                Coordinate external clearance or reassign this ticket to another equipped crew using the panel on the right.
+              </p>
+            </div>
           </div>
         </section>
       )}
@@ -1107,10 +1209,17 @@ export function ComplaintTriagePage() {
         <div className="space-y-6 lg:col-span-7">
           {/* Transparent DAA Priority Breakdown */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Sparkles className="h-4 w-4 text-command-600" />
-              DAA Priority Score Explanation ({detail.priority_score}/100)
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Sparkles className="h-4 w-4 text-command-600" />
+                DAA Priority Score Explanation ({detail.priority_score}/100)
+              </h2>
+              {reason.subcategory_severity != null && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  Severity {reason.subcategory_severity}/5
+                </span>
+              )}
+            </div>
 
             {reason.emergency_reason && (
               <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-800">
@@ -1122,46 +1231,100 @@ export function ComplaintTriagePage() {
               <div className="rounded-xl bg-slate-50 p-3">
                 <div className="text-[11px] font-medium text-slate-500">Severity Base</div>
                 <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
-                  +{reason.category_base_score ?? 0}
+                  +{daaSeverityBase}
                 </div>
               </div>
               <div className="rounded-xl bg-red-50/70 p-3">
                 <div className="text-[11px] font-medium text-red-700">Emergency Triggers</div>
                 <div className="mt-0.5 font-mono text-base font-extrabold text-red-800">
-                  +{reason.emergency_trigger_score ?? 0}
+                  +{daaEmergencyTriggers}
                 </div>
               </div>
               <div className="rounded-xl bg-amber-50/70 p-3">
                 <div className="text-[11px] font-medium text-amber-800">Proximity / Risk</div>
                 <div className="mt-0.5 font-mono text-base font-extrabold text-amber-900">
-                  +{reason.proximity_exposure_bonus ?? 0}
+                  +{daaProximityRisk}
                 </div>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
                 <div className="text-[11px] font-medium text-slate-500">Urgent Keywords</div>
                 <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
-                  +{reason.keyword_score ?? 0}
+                  +{daaKeywordScore}
                 </div>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
-                <div className="text-[11px] font-medium text-slate-500">Checklist Risk</div>
+                <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500">
+                  <span>Duplicate Boost</span>
+                  {reason.duplicate_boost_capped && (
+                    <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-extrabold text-amber-900">
+                      Capped
+                    </span>
+                  )}
+                </div>
                 <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
-                  +{reason.checklist_score ?? 0}
+                  +{daaDuplicateBoost}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <div className="text-[11px] font-medium text-slate-500">Duplicate Boost</div>
-                <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
-                  +{reason.duplicate_boost ?? 0}
+              <div className="rounded-xl bg-rose-50/70 p-3">
+                <div className="text-[11px] font-medium text-rose-700">Urgent Floor / Boost</div>
+                <div className="mt-0.5 font-mono text-base font-extrabold text-rose-900">
+                  +{daaUrgentFloorBoost}
                 </div>
               </div>
             </div>
 
+            {/* Transparent Arithmetic Summation Bar */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+                <span className="font-bold text-slate-500">Score Formula:</span>
+                {daaAddends.length > 0 ? (
+                  <span className="font-mono font-semibold text-slate-800">
+                    {daaAddends.map((p) => `${p.value} (${p.label})`).join(' + ')} ={' '}
+                    {daaCappedAt100 ? (
+                      <>
+                        {daaPreCapSum} → <strong className="text-command-800">100/100 (Capped at 100)</strong>
+                      </>
+                    ) : (
+                      <strong className="text-command-800">{detail.priority_score}/100</strong>
+                    )}
+                  </span>
+                ) : (
+                  <span className="font-mono font-bold text-slate-800">
+                    {detail.priority_score}/100
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {reason.duplicate_boost_capped && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                    Duplicate Cap Applied
+                  </span>
+                )}
+                {daaUrgentFloorBoost > 0 && (
+                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                    Emergency Floor Applied
+                  </span>
+                )}
+                {daaCappedAt100 && (
+                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                    Max 100 Cap
+                  </span>
+                )}
+              </div>
+            </div>
+
             {((reason.matched_keywords && reason.matched_keywords.length > 0) ||
+              (reason.checklist_factors && reason.checklist_factors.length > 0) ||
               (reason.factors && reason.factors.length > 0)) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="font-semibold text-slate-500">Signals:</span>
-                {[...(reason.matched_keywords || []), ...(reason.factors || [])].map((sig) => (
+                {Array.from(
+                  new Set([
+                    ...(reason.matched_keywords || []),
+                    ...(reason.checklist_factors || []),
+                    ...(reason.factors || []),
+                  ])
+                ).map((sig) => (
                   <span
                     key={sig}
                     className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-200"
@@ -1173,7 +1336,7 @@ export function ComplaintTriagePage() {
             )}
           </section>
 
-          {/* Duplicate Cluster Review & PostGIS Safe Merge */}
+          {/* Duplicate Cluster Review */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
@@ -1191,7 +1354,7 @@ export function ComplaintTriagePage() {
                 ) : (
                   <Radar className="h-3.5 w-3.5" />
                 )}
-                {scanningDuplicates ? 'Scanning 100m PostGIS...' : 'Find Nearby Duplicates'}
+                {scanningDuplicates ? 'Scanning within 100 meters...' : 'Find Nearby Duplicates'}
               </button>
             </div>
 
@@ -1199,8 +1362,8 @@ export function ComplaintTriagePage() {
             {detail.complaint_links.length === 0 ? (
               <p className="mt-2 text-xs text-slate-500">
                 No automatic duplicate links recorded yet. Click{' '}
-                <strong>Find Nearby Duplicates</strong> to run a PostGIS 100 m scan across open
-                tickets in this municipality.
+                <strong>Find Nearby Duplicates</strong> to scan for similar complaints within 100
+                meters.
               </p>
             ) : (
               <div className="mt-4 space-y-3">
@@ -1293,12 +1456,12 @@ export function ComplaintTriagePage() {
               </div>
             )}
 
-            {/* On-Demand PostGIS Nearby Duplicate Results + Explicit Merge Confirmation */}
+            {/* On-Demand Nearby Duplicate Results + Explicit Merge Confirmation */}
             {nearbyDuplicates !== null && (
               <div className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-extrabold text-indigo-950">
-                    PostGIS Nearby Open Candidates ({nearbyDuplicates.length})
+                    Similar Open Complaints Within 100m ({nearbyDuplicates.length})
                   </div>
                   {nearbyMeta && (
                     <span className="text-[11px] font-medium text-indigo-700">
@@ -1945,7 +2108,7 @@ export function ComplaintTriagePage() {
             </div>
 
             <div className="flex flex-1 items-center justify-center overflow-auto bg-black p-4">
-              {lightboxMedia.mime_type?.startsWith('video/') ? (
+              {isVideoMedia(lightboxMedia) ? (
                 <video
                   src={lightboxMedia.preview_url}
                   controls
@@ -1961,9 +2124,16 @@ export function ComplaintTriagePage() {
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-800 px-5 py-2.5 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-5 py-2.5 text-[11px] text-slate-400">
               <span>Uploaded by {lightboxMedia.uploaded_by_name || 'User'}</span>
-              <span>{formatDateTime(lightboxMedia.created_at)}</span>
+              {lightboxMedia.capture_lat != null && lightboxMedia.capture_lng != null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                  <MapPin className="h-3 w-3" />
+                  Geo-Tagged On-Site Proof ({lightboxMedia.capture_lat.toFixed(6)},{' '}
+                  {lightboxMedia.capture_lng.toFixed(6)})
+                </span>
+              )}
+              <span>{formatDateTime(lightboxMedia.captured_at || lightboxMedia.created_at)}</span>
             </div>
           </div>
         </div>
