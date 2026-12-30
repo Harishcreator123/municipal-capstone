@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertOctagon,
   ArrowRight,
+  Building2,
   Check,
   Columns2,
   Copy,
@@ -27,6 +28,7 @@ import {
 } from '../components/Badges';
 import { CommandGisMap } from '../components/CommandGisMap';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { api } from '../lib/api';
 import type { Category, ComplaintSummary, Ward } from '../types/api';
 
@@ -34,6 +36,7 @@ type ViewMode = 'list' | 'split' | 'map';
 
 export function ComplaintsQueuePage() {
   const { user } = useAuth();
+  const { scopeLabel, refreshNow: refreshNotifications } = useNotifications();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -50,6 +53,8 @@ export function ComplaintsQueuePage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [wards, setWards] = useState<Ward[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedTicketNo, setCopiedTicketNo] = useState<string | null>(null);
 
@@ -86,27 +91,59 @@ export function ComplaintsQueuePage() {
       .catch(() => {});
   }, [user]);
 
-  const fetchQueue = async (overrideSearch?: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.listComplaints({
-        status: statusFilter || undefined,
-        category_code: categoryFilter || undefined,
-        priority_band: priorityFilter || undefined,
-        search: (overrideSearch ?? searchQuery).trim() || undefined,
-      });
-      setComplaints(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load priority triage queue.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchQueue = useCallback(
+    async (opts?: { silent?: boolean; overrideSearch?: string }) => {
+      if (opts?.silent) {
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const data = await api.listComplaints({
+          status: statusFilter || undefined,
+          category_code: categoryFilter || undefined,
+          priority_band: priorityFilter || undefined,
+          search: (opts?.overrideSearch ?? searchQuery).trim() || undefined,
+        });
+        setComplaints(data);
+        setLastUpdatedAt(new Date());
+      } catch (err) {
+        if (!opts?.silent) {
+          setError(err instanceof Error ? err.message : 'Failed to load priority triage queue.');
+        }
+      } finally {
+        setLoading(false);
+        setSyncing(false);
+      }
+    },
+    [statusFilter, categoryFilter, priorityFilter, searchQuery]
+  );
 
   useEffect(() => {
     fetchQueue();
   }, [statusFilter, categoryFilter, priorityFilter]);
+
+  // Gentle 30s active-tab polling + instant refresh on window focus
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchQueue({ silent: true });
+      }
+    }, 30000);
+    const onFocusOrVis = () => {
+      if (!document.hidden) {
+        fetchQueue({ silent: true });
+      }
+    };
+    window.addEventListener('focus', onFocusOrVis);
+    document.addEventListener('visibilitychange', onFocusOrVis);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVis);
+      document.removeEventListener('visibilitychange', onFocusOrVis);
+    };
+  }, [fetchQueue]);
 
   const updateUrlParam = (key: string, val: string) => {
     const next = new URLSearchParams(searchParams);
@@ -333,15 +370,31 @@ export function ComplaintsQueuePage() {
       {/* Header & Compact [ List | Split | Map ] Segmented Control */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-            Priority Triage Queue &amp; Live GIS Map
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#0F1A26]">
+              Priority Triage Queue &amp; Live GIS Map
+            </h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C8DFEE] bg-[#EBF4FA] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4E89]">
+              <Building2 className="h-3 w-3 text-[#2E859E]" />
+              Scope: {scopeLabel}
+            </span>
+          </div>
           <p className="mt-1 text-sm text-slate-500">
             Ranked automatically by DAA priority score (highest urgency &amp; tightest SLA first).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {lastUpdatedAt && (
+            <span className="hidden items-center gap-1.5 rounded-xl border border-[#DCE3EC] bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-500 shadow-sm sm:inline-flex">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  syncing ? 'animate-ping bg-[#2E859E]' : 'bg-[#74A88B]'
+                }`}
+              />
+              Updated just now
+            </span>
+          )}
           <StatusGuidePopover align="right" />
 
           <div
@@ -389,11 +442,14 @@ export function ComplaintsQueuePage() {
 
           <button
             type="button"
-            onClick={() => fetchQueue()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            onClick={() => {
+              fetchQueue();
+              refreshNotifications();
+            }}
+            disabled={loading || syncing}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE3EC] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading || syncing ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>

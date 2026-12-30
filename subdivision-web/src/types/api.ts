@@ -228,3 +228,38 @@ export interface ComplaintDetail extends ComplaintSummary {
   verification_reports: VerificationReportItem[];
   allowed_transitions: AllowedTransition[];
 }
+
+export interface NotificationScope {
+  role: RoleName;
+  is_statewide: boolean;
+  municipality_id: number | null;
+  municipality_code: string | null;
+  municipality_name: string | null;
+  subdivision_id: number | null;
+  subdivision_code: string | null;
+  subdivision_name: string | null;
+  local_team_id: number | null;
+  local_team_name: string | null;
+  scope_label: string;
+}
+
+export interface NotificationItem {
+  event_id: string;
+  complaint_id: string | null;
+  ticket_no: string;
+  event_type: string;
+  severity: 'info' | 'action' | 'urgent';
+  title: string;
+  preview: string;
+  actor_name: string;
+  action_path: string;
+  created_at: string;
+}
+
+export interface NotificationSummaryResponse {
+  generated_at: string;
+  role: RoleName;
+  scope: NotificationScope;
+  scope_label: string;
+  items: NotificationItem[];
+}

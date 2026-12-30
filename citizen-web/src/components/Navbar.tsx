@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LanguageToggle, useLanguage } from '../context/LanguageContext';
+import { NotificationBell } from './NotificationBell';
 
 export function Navbar() {
   const {
@@ -90,9 +91,10 @@ export function Navbar() {
             </NavLink>
           </nav>
 
-          {/* Desktop Language Switcher + Auth */}
+          {/* Desktop Language Switcher + Notification Bell + Auth */}
           <div className="hidden items-center gap-3 md:flex">
             <LanguageToggle variant="dark" />
+            {user && <NotificationBell />}
             {user ? (
               <>
                 <Link
@@ -129,9 +131,10 @@ export function Navbar() {
             )}
           </div>
 
-          {/* Mobile Language Switcher + Menu Trigger */}
+          {/* Mobile Language Switcher + Notification Bell + Menu Trigger */}
           <div className="flex items-center gap-2 md:hidden">
             <LanguageToggle compact variant="dark" />
+            {user && <NotificationBell />}
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}

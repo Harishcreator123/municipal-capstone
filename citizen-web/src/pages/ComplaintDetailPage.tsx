@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -14,6 +14,7 @@ import {
   MapPin,
   MessageSquare,
   Paperclip,
+  RefreshCw,
   RotateCcw,
   Star,
   ThumbsUp,
@@ -22,6 +23,7 @@ import {
 import { PriorityBadge, SlaCountdown, StatusBadge, formatDateTime } from '../components/Badges';
 import { WardMapPicker } from '../components/WardMapPicker';
 import { useLanguage } from '../context/LanguageContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { api } from '../lib/api';
 import type { ComplaintDetail, ComplaintMediaItem } from '../types/api';
 
@@ -90,8 +92,11 @@ function CitizenMediaCard({
 export function ComplaintDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useLanguage();
+  const { markComplaintRead, refreshNow } = useNotifications();
   const [detail, setDetail] = useState<ComplaintDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Feedback form state
@@ -101,23 +106,64 @@ export function ComplaintDetailPage() {
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
-  const loadDetail = async () => {
-    if (!id) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.getComplaint(id);
-      setDetail(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load complaint details.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadDetail = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (!id) return;
+      if (silent) {
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const data = await api.getComplaint(id);
+        setDetail(data);
+        setLastUpdatedAt(new Date());
+      } catch (err) {
+        if (!silent) {
+          setError(err instanceof Error ? err.message : 'Failed to load complaint details.');
+        }
+      } finally {
+        setLoading(false);
+        setSyncing(false);
+      }
+    },
+    [id]
+  );
 
   useEffect(() => {
     loadDetail();
-  }, [id]);
+  }, [loadDetail]);
+
+  useEffect(() => {
+    if (detail?.id) {
+      markComplaintRead(detail.id);
+    }
+  }, [detail?.id, markComplaintRead]);
+
+  // Gentle 25s active-tab polling + instant refresh on window focus
+  useEffect(() => {
+    if (!id) return;
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        loadDetail({ silent: true });
+      }
+    }, 25000);
+
+    const onFocusOrVisible = () => {
+      if (!document.hidden) {
+        loadDetail({ silent: true });
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [id, loadDetail]);
 
   const handleFeedback = async (isResolved: boolean, e: React.FormEvent) => {
     e.preventDefault();
@@ -172,16 +218,78 @@ export function ComplaintDetailPage() {
 
   const canConfirmResolution =
     detail.status === 'VERIFIED' || detail.status === 'AWAITING_CITIZEN_CONFIRMATION';
+  const infoRequestMessages = (detail.messages || []).filter(
+    (m) => m.message_type === 'INFO_REQUEST'
+  );
+  const latestInfoRequest =
+    infoRequestMessages.length > 0 ? infoRequestMessages[infoRequestMessages.length - 1] : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <Link
-        to="/my-complaints"
-        className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 hover:text-civic-700"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        {t('backToMyComplaints')}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/my-complaints"
+          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 hover:text-civic-700"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          {t('backToMyComplaints')}
+        </Link>
+
+        <div className="flex items-center gap-2">
+          {lastUpdatedAt && (
+            <span
+              title={t('notifLiveSyncLabel')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE6E9] bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500 shadow-sm"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  syncing ? 'animate-ping bg-[#0F766E]' : 'bg-[#74A88B]'
+                }`}
+              />
+              {t('notifUpdatedJustNow')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              loadDetail({ silent: true });
+              refreshNow();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE6E9] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-[#ECF6F6]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {t('refreshBtn')}
+          </button>
+        </div>
+      </div>
+
+      {/* Above-the-Fold Calm Banner when Main Office sent an Information Requested message */}
+      {latestInfoRequest && (
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAD6AE] bg-[#FBF5E8] p-4 shadow-calm">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EAD6AE] bg-white text-[#8A5A12]">
+              <MessageSquare className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-[#8A5A12]">
+                {t('notifInfoBannerTitle')}
+              </div>
+              <p className="mt-1 text-sm font-semibold text-[#0E222B]">
+                {latestInfoRequest.body}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#8A5A12]/90">
+                {t('notifInfoBannerSub')} • {formatDateTime(latestInfoRequest.created_at)}
+              </p>
+            </div>
+          </div>
+          <a
+            href="#official-updates"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#EAD6AE] bg-white px-3 py-1.5 text-xs font-bold text-[#8A5A12] shadow-sm transition hover:bg-[#f7edd8]"
+          >
+            {t('notifInfoBannerJump')} →
+          </a>
+        </div>
+      )}
 
       {/* Top Header Card */}
       <div className="calm-card mt-4 p-6 sm:p-8">
@@ -318,7 +426,10 @@ export function ComplaintDetailPage() {
         <div className="space-y-6 lg:col-span-2">
           {/* Official Updates & Information Requests from Municipal Office */}
           {detail.messages && detail.messages.length > 0 && (
-            <section className="rounded-2xl border border-civic-200 bg-civic-50/40 p-6 shadow-sm">
+            <section
+              id="official-updates"
+              className="scroll-mt-20 rounded-2xl border border-[#C8DFEE] bg-[#EBF4FA]/45 p-6 shadow-calm"
+            >
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
                 <MessageSquare className="h-4 w-4 text-civic-600" />
                 {t('officialUpdatesTitle')} ({detail.messages.length})

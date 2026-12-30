@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.config import parse_frontend_origins, settings
 from app.database import get_db
-from app.routers import auth, complaints, master, media, voice_and_sla
+from app.routers import auth, complaints, master, media, notifications, voice_and_sla
 
 ALLOWED_LOCAL_ORIGINS = [
     "http://localhost:5173",
@@ -75,6 +75,7 @@ app.include_router(auth.router)
 app.include_router(master.router)
 app.include_router(media.router)
 app.include_router(complaints.router)
+app.include_router(notifications.router)
 app.include_router(voice_and_sla.router)
 
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
@@ -28,6 +28,7 @@ import {
 import { EmergencyContactsPanel } from '../components/EmergencyContactsPanel';
 import { LazyCivicScene } from '../components/vfx/WebGLErrorBoundary';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { api } from '../lib/api';
 import type { DashboardAnalytics, Municipality, SlaEscalationResponse } from '../types/api';
 
@@ -58,6 +59,8 @@ const CALM_CATEGORY_STYLES: Record<
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const { scopeLabel, refreshNow: refreshNotifications } = useNotifications();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [municipalities, setMunicipalities] = useState<Municipality[]>([]);
   const [selectedMuniId, setSelectedMuniId] = useState<number | ''>('');
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
@@ -119,24 +122,36 @@ export function DashboardPage() {
     loadDashboard();
   }, [loadDashboard]);
 
-  // Automatic read-only GET polling every 60 seconds while the browser tab is visible
+  // Open emergency contacts panel if navigated from a pending approval notification
+  useEffect(() => {
+    if (searchParams.get('open_contacts') === '1') {
+      setContactsOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('open_contacts');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  // Automatic read-only GET polling every 30 seconds while tab is visible + instant refresh on focus
   useEffect(() => {
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (!document.hidden) {
         loadDashboard({ silent: true });
       }
-    }, 60000);
+    }, 30000);
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+    const handleVisibilityOrFocus = () => {
+      if (!document.hidden) {
         loadDashboard({ silent: true });
       }
     };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [loadDashboard]);
 
@@ -221,7 +236,7 @@ export function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {user?.role === 'SYSTEM_ADMIN' && municipalities.length > 0 && (
+            {user?.role === 'SYSTEM_ADMIN' && municipalities.length > 0 ? (
               <select
                 value={selectedMuniId}
                 onChange={(e) => setSelectedMuniId(e.target.value ? Number(e.target.value) : '')}
@@ -234,6 +249,11 @@ export function DashboardPage() {
                   </option>
                 ))}
               </select>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-sky-100 shadow-sm backdrop-blur-md">
+                <Building2 className="h-3.5 w-3.5 text-[#7CC4D8]" />
+                Scope: {scopeLabel}
+              </span>
             )}
 
             <button
@@ -255,7 +275,10 @@ export function DashboardPage() {
               <span className="tabular-nums">Last checked: {formatTimeHHMM(lastCheckedAt)}</span>
               <button
                 type="button"
-                onClick={() => loadDashboard({ silent: true })}
+                onClick={() => {
+                  loadDashboard({ silent: true });
+                  refreshNotifications();
+                }}
                 disabled={loading || refreshing}
                 title="Refresh dashboard telemetry now"
                 aria-label="Refresh dashboard"

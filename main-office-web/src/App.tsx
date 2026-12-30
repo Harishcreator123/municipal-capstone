@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Loader2 } from 'lucide-react';
 import { CommandLayout } from './components/CommandLayout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { NotificationsProvider } from './context/NotificationsContext';
 import { ComplaintsQueuePage } from './pages/ComplaintsQueuePage';
 import { ComplaintTriagePage } from './pages/ComplaintTriagePage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -31,36 +32,38 @@ function CommandProtectedRoute({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <CommandProtectedRoute>
-                <DashboardPage />
-              </CommandProtectedRoute>
-            }
-          />
-          <Route
-            path="/complaints"
-            element={
-              <CommandProtectedRoute>
-                <ComplaintsQueuePage />
-              </CommandProtectedRoute>
-            }
-          />
-          <Route
-            path="/complaints/:id"
-            element={
-              <CommandProtectedRoute>
-                <ComplaintTriagePage />
-              </CommandProtectedRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <NotificationsProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/"
+              element={
+                <CommandProtectedRoute>
+                  <DashboardPage />
+                </CommandProtectedRoute>
+              }
+            />
+            <Route
+              path="/complaints"
+              element={
+                <CommandProtectedRoute>
+                  <ComplaintsQueuePage />
+                </CommandProtectedRoute>
+              }
+            />
+            <Route
+              path="/complaints/:id"
+              element={
+                <CommandProtectedRoute>
+                  <ComplaintTriagePage />
+                </CommandProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </NotificationsProvider>
     </AuthProvider>
   );
 }

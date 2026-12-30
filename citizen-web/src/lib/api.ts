@@ -10,6 +10,7 @@ import type {
   MediaUploadResponse,
   Municipality,
   NearbyComplaint,
+  NotificationSummaryResponse,
   RequestOtpResponse,
   ResolveLocationResponse,
   Subcategory,
@@ -338,6 +339,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  getNotificationSummary(limit = 25): Promise<NotificationSummaryResponse> {
+    return apiRequest<NotificationSummaryResponse>(`/api/notifications/summary?limit=${limit}`);
   },
 
   // Voice Helpline & Token-Free Evidence Upload

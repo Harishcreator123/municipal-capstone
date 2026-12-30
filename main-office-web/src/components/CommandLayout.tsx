@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  Building2,
   CheckSquare,
   LayoutDashboard,
   ListChecks,
@@ -11,7 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { api } from '../lib/api';
+import { NotificationBell } from './NotificationBell';
 
 interface LiveQueueCounts {
   urgent: number;
@@ -28,6 +31,7 @@ function getInitials(name: string | null | undefined): string {
 
 export function CommandLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
+  const { scopeLabel } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -51,6 +55,26 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     fetchLiveCounts();
   }, [fetchLiveCounts, location.pathname]);
+
+  // Gentle 30s active-tab polling for live sidebar counts (paused when hidden)
+  useEffect(() => {
+    if (!user) return;
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchLiveCounts();
+      }
+    }, 30000);
+    const onFocusOrVis = () => {
+      if (!document.hidden) fetchLiveCounts();
+    };
+    window.addEventListener('focus', onFocusOrVis);
+    document.addEventListener('visibilitychange', onFocusOrVis);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVis);
+      document.removeEventListener('visibilitychange', onFocusOrVis);
+    };
+  }, [user, fetchLiveCounts]);
 
   useEffect(() => {
     const onAnalyticsUpdated = (evt: Event) => {
@@ -254,7 +278,7 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Top Bar */}
+        {/* Mobile Top Bar (popover sits OUTSIDE overflow-hidden shimmer layer) */}
         <header className="relative sticky top-0 z-30 bg-[#0F1A26] text-white shadow-sm lg:hidden">
           <div
             aria-hidden="true"
@@ -263,7 +287,7 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
             <div className="calm-command-sheen absolute -inset-y-4 left-0 w-36" />
             <div className="calm-accent-strip absolute inset-x-0 bottom-0 h-[2px] opacity-85" />
           </div>
-          <div className="relative z-10 flex h-14 items-center justify-between px-4">
+          <div className="relative z-10 flex h-14 items-center justify-between gap-2 px-4">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -275,9 +299,29 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
             <span className="truncate text-xs font-extrabold text-white">
               Multi-Portal Municipal Routing System
             </span>
-            <span className="rounded-lg border border-[#2E859E]/40 bg-[#2E859E]/20 px-2 py-0.5 text-[10px] font-bold text-[#9ED4E3]">
-              {user?.role}
+            <div className="flex items-center gap-2">
+              <NotificationBell variant="dark" />
+              <span className="hidden rounded-lg border border-[#2E859E]/40 bg-[#2E859E]/20 px-2 py-0.5 text-[10px] font-bold text-[#9ED4E3] sm:inline-block">
+                {user?.role}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        {/* Slim Desktop Command Utility Bar — Clear Scope Badge + Unclipped Notification Bell */}
+        <header className="sticky top-0 z-30 hidden h-14 items-center justify-between border-b border-[#DCE3EC] bg-white/95 px-8 backdrop-blur-md lg:flex">
+          <div className="flex items-center gap-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C8DFEE] bg-[#EBF4FA] px-3 py-1 font-bold text-[#1D4E89]">
+              <Building2 className="h-3.5 w-3.5 text-[#2E859E]" />
+              Scope: {scopeLabel}
             </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+              <span className="h-2 w-2 rounded-full bg-[#74A88B]" />
+              Live sync active
+            </span>
+            <NotificationBell variant="light" />
           </div>
         </header>
 

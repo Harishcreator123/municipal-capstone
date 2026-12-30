@@ -2,15 +2,34 @@ import React from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { ClipboardList, HardHat, LogOut, Wrench } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
+import { NotificationBell } from './NotificationBell';
 
 export function FieldLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
+  const { scope } = useNotifications();
   const navigate = useNavigate();
 
   const handleLogout = () => {
     logout();
     navigate('/login', { replace: true });
   };
+
+  const readableRoleScope =
+    user?.role === 'SUBDIVISION'
+      ? [
+          'Subdivision Supervisor',
+          scope?.municipality_code || null,
+          scope?.subdivision_name || null,
+        ]
+          .filter(Boolean)
+          .join(' • ')
+      : [
+          'Local Field Crew',
+          scope?.local_team_name || scope?.subdivision_name || null,
+        ]
+          .filter(Boolean)
+          .join(' • ');
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F2F6F5]">
@@ -62,14 +81,17 @@ export function FieldLayout({ children }: { children: React.ReactNode }) {
 
             {user && (
               <div className="flex shrink-0 items-center gap-2.5">
-                <div className="hidden items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-md sm:flex">
-                  <Wrench className="h-3.5 w-3.5 text-[#86DFC4]" />
-                  <div className="text-xs leading-tight">
-                    <div className="font-bold text-white">{user.full_name}</div>
-                    <div className="text-[10px] font-semibold text-emerald-200/85 tabular-nums">
-                      {user.role === 'SUBDIVISION' ? 'Subdivision Supervisor' : 'Local Field Crew'}
-                      {user.subdivision_id ? ` • Sub #${user.subdivision_id}` : ''}
-                      {user.local_team_id ? ` • Team #${user.local_team_id}` : ''}
+                <NotificationBell />
+
+                <div
+                  className="hidden items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-md sm:flex"
+                  title={readableRoleScope}
+                >
+                  <Wrench className="h-3.5 w-3.5 shrink-0 text-[#86DFC4]" />
+                  <div className="max-w-[260px] text-xs leading-tight">
+                    <div className="truncate font-bold text-white">{user.full_name}</div>
+                    <div className="truncate text-[10px] font-semibold text-emerald-200/85">
+                      {readableRoleScope}
                     </div>
                   </div>
                 </div>

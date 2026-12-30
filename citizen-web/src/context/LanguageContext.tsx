@@ -432,6 +432,20 @@ const EN = {
   profileEmailToggleDesc: 'Receive email summaries when field teams attach completion proof for your confirmation.',
   profilePrefsSaved: 'Notification preferences saved locally.',
   profileQuickActionsTitle: 'Quick Actions',
+
+  // Notifications & Live Sync
+  notifTitle: 'Updates & Alerts',
+  notifMarkAllRead: 'Mark all as read',
+  notifEmpty: 'You are all caught up — no new updates yet.',
+  notifLoading: 'Checking for updates...',
+  notifActionNeeded: 'Action Needed • New Message',
+  notifNewUpdate: 'New Update',
+  notifUpdatedJustNow: 'Updated just now',
+  notifLiveSyncLabel: 'Auto-syncs every 25s',
+  notifInfoBannerTitle: 'Municipal Office Requested Information',
+  notifInfoBannerSub:
+    'An officer posted a request for additional details on this ticket. Review the message below.',
+  notifInfoBannerJump: 'View Official Message',
 } as const;
 
 export type TranslationKey = keyof typeof EN;
@@ -868,6 +882,20 @@ const TA: Record<TranslationKey, string> = {
     'களப் பணியாளர்கள் முடிந்த பணி ஆதாரத்தை பதிவேற்றியதும் மின்னஞ்சல் தகவல் பெறவும்.',
   profilePrefsSaved: 'அறிவிப்பு விருப்பங்கள் சேமிக்கப்பட்டன.',
   profileQuickActionsTitle: 'விரைவு இணைப்புகள்',
+
+  // Notifications & Live Sync
+  notifTitle: 'அறிவிப்புகள் & புதுப்பிப்புகள்',
+  notifMarkAllRead: 'அனைத்தையும் படித்ததாக குறி',
+  notifEmpty: 'புதிய அறிவிப்புகள் எதுவும் இல்லை.',
+  notifLoading: 'புதுப்பிப்புகள் சரிபார்க்கப்படுகின்றன...',
+  notifActionNeeded: 'கவனம் தேவை • புதிய செய்தி',
+  notifNewUpdate: 'புதிய புதுப்பிப்பு',
+  notifUpdatedJustNow: 'இப்போது புதுப்பிக்கப்பட்டது',
+  notifLiveSyncLabel: '25 வினாடிகளுக்கு ஒருமுறை புதுப்பிப்பு',
+  notifInfoBannerTitle: 'மாநகராட்சி அலுவலகம் கூடுதல் விவரம் கேட்டுள்ளது',
+  notifInfoBannerSub:
+    'இந்தப் புகார் குறித்து அதிகாரி கூடுதல் தகவல் கேட்டுள்ளார். கீழே உள்ள செய்தியைப் பார்க்கவும்.',
+  notifInfoBannerJump: 'அலுவலகச் செய்தியைப் பார்க்க',
 };
 
 interface LanguageContextValue {

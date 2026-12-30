@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Loader2 } from 'lucide-react';
 import { FieldLayout } from './components/FieldLayout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { NotificationsProvider } from './context/NotificationsContext';
 import { LoginPage } from './pages/LoginPage';
 import { TaskExecutionPage } from './pages/TaskExecutionPage';
 import { WorkOrderQueuePage } from './pages/WorkOrderQueuePage';
@@ -30,28 +31,30 @@ function FieldProtectedRoute({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <FieldProtectedRoute>
-                <WorkOrderQueuePage />
-              </FieldProtectedRoute>
-            }
-          />
-          <Route
-            path="/tasks/:id"
-            element={
-              <FieldProtectedRoute>
-                <TaskExecutionPage />
-              </FieldProtectedRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <NotificationsProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/"
+              element={
+                <FieldProtectedRoute>
+                  <WorkOrderQueuePage />
+                </FieldProtectedRoute>
+              }
+            />
+            <Route
+              path="/tasks/:id"
+              element={
+                <FieldProtectedRoute>
+                  <TaskExecutionPage />
+                </FieldProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </NotificationsProvider>
     </AuthProvider>
   );
 }

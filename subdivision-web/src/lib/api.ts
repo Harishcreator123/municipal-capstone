@@ -8,6 +8,7 @@ import type {
   LocalTeam,
   MediaStage,
   MediaUploadResponse,
+  NotificationSummaryResponse,
   UserProfile,
   Ward,
 } from '../types/api';
@@ -98,6 +99,11 @@ export const api = {
 
   me(): Promise<UserProfile> {
     return apiRequest<UserProfile>('/api/auth/me');
+  },
+
+  // Derived role-scoped notification feed + readable jurisdiction scope
+  getNotificationSummary(limit = 25): Promise<NotificationSummaryResponse> {
+    return apiRequest<NotificationSummaryResponse>(`/api/notifications/summary?limit=${limit}`);
   },
 
   // Master wards for map overlays

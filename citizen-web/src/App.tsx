@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { NotificationsProvider } from './context/NotificationsContext';
 import { AuthPage } from './pages/AuthPage';
 import { ComplaintDetailPage } from './pages/ComplaintDetailPage';
 import { HomePage } from './pages/HomePage';
@@ -93,7 +94,9 @@ export function App() {
   return (
     <LanguageProvider>
       <AuthProvider>
-        <AppShell />
+        <NotificationsProvider>
+          <AppShell />
+        </NotificationsProvider>
       </AuthProvider>
     </LanguageProvider>
   );

@@ -10,6 +10,7 @@ import type {
   LocalTeam,
   Municipality,
   NearbyDuplicatesResponse,
+  NotificationSummaryResponse,
   SlaEscalationResponse,
   Subdivision,
   UserProfile,
@@ -331,5 +332,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  getNotificationSummary(limit = 25): Promise<NotificationSummaryResponse> {
+    return apiRequest<NotificationSummaryResponse>(`/api/notifications/summary?limit=${limit}`);
   },
 };
