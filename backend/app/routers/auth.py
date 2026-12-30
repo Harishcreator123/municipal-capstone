@@ -15,7 +15,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -1006,3 +1006,269 @@ def set_or_change_portal_password(
         message=msg,
         user=_row_to_user_profile(updated),
     )
+
+
+@router.get(
+    "/demo-directory",
+    summary="List prototype demo accounts for Main Office or Subdivision login picker (404 when DEMO_MODE=false)",
+)
+def get_demo_directory(
+    portal: Literal["main_office", "subdivision"] = Query(
+        ...,
+        description="Target officer portal: 'main_office' or 'subdivision'.",
+    ),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not settings.DEMO_MODE:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Prototype demo directory is disabled.",
+        )
+
+    if portal == "main_office":
+        admin_row = (
+            db.execute(
+                text(
+                    """
+                    SELECT email, full_name, role
+                    FROM users
+                    WHERE role = 'SYSTEM_ADMIN'
+                      AND is_active = TRUE
+                    ORDER BY
+                        CASE WHEN LOWER(email) = 'admin@municipal.gov.in' THEN 0 ELSE 1 END,
+                        created_at ASC
+                    LIMIT 1
+                    """
+                )
+            )
+            .mappings()
+            .first()
+        )
+        system_admin = (
+            {
+                "email": admin_row["email"],
+                "full_name": admin_row["full_name"],
+                "role": admin_row["role"],
+                "municipality_id": None,
+                "municipality_code": "STATEWIDE",
+                "municipality_name": "Statewide (All Tamil Nadu Corporations)",
+                "district": "Tamil Nadu",
+            }
+            if admin_row
+            else None
+        )
+
+        muni_rows = (
+            db.execute(
+                text(
+                    """
+                    SELECT DISTINCT ON (m.id)
+                        u.email,
+                        u.full_name,
+                        u.role,
+                        m.id AS municipality_id,
+                        m.code AS municipality_code,
+                        m.name AS municipality_name,
+                        m.district
+                    FROM municipalities m
+                    JOIN users u
+                        ON u.municipality_id = m.id
+                       AND u.role = 'MAIN_OFFICE'
+                       AND u.is_active = TRUE
+                    WHERE m.is_active = TRUE
+                    ORDER BY
+                        m.id ASC,
+                        CASE
+                            WHEN LOWER(u.email) = 'mainoffice@municipal.gov.in' THEN 0
+                            WHEN LOWER(u.email) = 'mainoffice.' || LOWER(m.code) || '@municipal.gov.in' THEN 1
+                            ELSE 2
+                        END ASC,
+                        u.created_at ASC
+                    """
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+        return {
+            "portal": "main_office",
+            "demo_mode": True,
+            "system_admin": system_admin,
+            "accounts": [dict(row) for row in muni_rows],
+        }
+
+    # portal == "subdivision": return municipalities -> subdivisions -> supervisor + teams
+    sub_rows = (
+        db.execute(
+            text(
+                """
+                SELECT
+                    m.id AS municipality_id,
+                    m.code AS municipality_code,
+                    m.name AS municipality_name,
+                    m.district,
+                    s.id AS subdivision_id,
+                    s.code AS subdivision_code,
+                    s.name AS subdivision_name,
+                    z.name AS zone_name,
+                    d.code AS department_code,
+                    d.name AS department_name
+                FROM subdivisions s
+                JOIN municipalities m ON m.id = s.municipality_id
+                JOIN zones z ON z.id = s.zone_id
+                JOIN departments d ON d.id = s.department_id
+                WHERE m.is_active = TRUE
+                ORDER BY m.id ASC, z.id ASC, d.id ASC, s.id ASC
+                """
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    supervisor_rows = (
+        db.execute(
+            text(
+                """
+                SELECT DISTINCT ON (u.subdivision_id)
+                    u.subdivision_id,
+                    u.email,
+                    u.full_name,
+                    u.role,
+                    u.municipality_id
+                FROM users u
+                WHERE u.role = 'SUBDIVISION'
+                  AND u.is_active = TRUE
+                  AND u.subdivision_id IS NOT NULL
+                ORDER BY
+                    u.subdivision_id ASC,
+                    CASE
+                        WHEN LOWER(u.email) = 'subdivision@municipal.gov.in' THEN 0
+                        WHEN LOWER(u.email) LIKE 'sub.%@municipal.gov.in' THEN 1
+                        ELSE 2
+                    END ASC,
+                    u.created_at ASC
+                """
+            )
+        )
+        .mappings()
+        .all()
+    )
+    supervisor_by_sub: dict[int, dict[str, Any]] = {
+        int(row["subdivision_id"]): dict(row) for row in supervisor_rows
+    }
+
+    team_rows = (
+        db.execute(
+            text(
+                """
+                SELECT DISTINCT ON (u.local_team_id)
+                    u.local_team_id,
+                    u.subdivision_id,
+                    u.municipality_id,
+                    u.email,
+                    u.full_name,
+                    u.role,
+                    lt.name AS local_team_name
+                FROM users u
+                JOIN local_teams lt ON lt.id = u.local_team_id
+                WHERE u.role = 'LOCAL_TEAM'
+                  AND u.is_active = TRUE
+                  AND lt.is_active = TRUE
+                  AND u.subdivision_id IS NOT NULL
+                  AND u.local_team_id IS NOT NULL
+                ORDER BY
+                    u.local_team_id ASC,
+                    CASE
+                        WHEN LOWER(u.email) = 'localteam@municipal.gov.in' THEN 0
+                        WHEN LOWER(u.email) LIKE 'team.%@municipal.gov.in' THEN 1
+                        ELSE 2
+                    END ASC,
+                    u.created_at ASC
+                """
+            )
+        )
+        .mappings()
+        .all()
+    )
+    teams_by_sub: dict[int, list[dict[str, Any]]] = {}
+    for row in team_rows:
+        sid = int(row["subdivision_id"])
+        teams_by_sub.setdefault(sid, []).append(dict(row))
+
+    muni_map: dict[int, dict[str, Any]] = {}
+    muni_order: list[int] = []
+    sub_count = 0
+    team_count = 0
+
+    for row in sub_rows:
+        mid = int(row["municipality_id"])
+        sid = int(row["subdivision_id"])
+        sup = supervisor_by_sub.get(sid)
+        teams = teams_by_sub.get(sid, [])
+        if sup is None and not teams:
+            continue
+
+        if mid not in muni_map:
+            muni_order.append(mid)
+            muni_map[mid] = {
+                "municipality_id": mid,
+                "municipality_code": row["municipality_code"],
+                "municipality_name": row["municipality_name"],
+                "district": row["district"],
+                "subdivisions": [],
+            }
+
+        sub_entry = {
+            "subdivision_id": sid,
+            "subdivision_code": row["subdivision_code"],
+            "subdivision_name": row["subdivision_name"],
+            "zone_name": row["zone_name"],
+            "department_code": row["department_code"],
+            "department_name": row["department_name"],
+            "supervisor": (
+                {
+                    "email": sup["email"],
+                    "full_name": sup["full_name"],
+                    "role": sup["role"],
+                    "municipality_id": mid,
+                    "municipality_code": row["municipality_code"],
+                    "municipality_name": row["municipality_name"],
+                    "subdivision_id": sid,
+                    "subdivision_name": row["subdivision_name"],
+                    "local_team_id": None,
+                    "local_team_name": None,
+                }
+                if sup
+                else None
+            ),
+            "teams": [
+                {
+                    "email": t["email"],
+                    "full_name": t["full_name"],
+                    "role": t["role"],
+                    "municipality_id": mid,
+                    "municipality_code": row["municipality_code"],
+                    "municipality_name": row["municipality_name"],
+                    "subdivision_id": sid,
+                    "subdivision_name": row["subdivision_name"],
+                    "local_team_id": int(t["local_team_id"]),
+                    "local_team_name": t["local_team_name"],
+                }
+                for t in teams
+            ],
+        }
+        muni_map[mid]["subdivisions"].append(sub_entry)
+        if sup:
+            sub_count += 1
+        team_count += len(teams)
+
+    return {
+        "portal": "subdivision",
+        "demo_mode": True,
+        "municipality_count": len(muni_order),
+        "subdivision_count": sub_count,
+        "team_count": team_count,
+        "municipalities": [muni_map[mid] for mid in muni_order],
+    }

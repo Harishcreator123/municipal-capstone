@@ -3,6 +3,7 @@ import type {
   ComplaintDetail,
   ComplaintMediaItem,
   ComplaintSummary,
+  DemoSubdivisionDirectory,
   EmergencyContact,
   EmergencyContactsResponse,
   LocalTeam,
@@ -99,6 +100,15 @@ export const api = {
 
   me(): Promise<UserProfile> {
     return apiRequest<UserProfile>('/api/auth/me');
+  },
+
+  // Prototype Demo Office/Crew Directory (404 when DEMO_MODE=false)
+  getDemoDirectory(): Promise<DemoSubdivisionDirectory> {
+    return apiRequest<DemoSubdivisionDirectory>(
+      '/api/auth/demo-directory?portal=subdivision',
+      {},
+      { auth: false }
+    );
   },
 
   // Derived role-scoped notification feed + readable jurisdiction scope

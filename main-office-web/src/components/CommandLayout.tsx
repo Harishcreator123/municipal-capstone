@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   Shield,
+  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -210,6 +211,18 @@ export function CommandLayout({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
         </div>
+
+        {(user?.role === 'SYSTEM_ADMIN' || user?.role === 'MAIN_OFFICE') && (
+          <div className="pt-3">
+            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400/80">
+              Administration
+            </div>
+            <NavLink to="/staff" className={navClass} onClick={() => setSidebarOpen(false)}>
+              <Users className="h-4 w-4 shrink-0 text-[#7CC4D8]" />
+              <span>Staff &amp; Offices</span>
+            </NavLink>
+          </div>
+        )}
       </nav>
 
       {/* Active Officer Footer — Clean 2-Line Stacked Profile Card (Zero Name Truncation) */}

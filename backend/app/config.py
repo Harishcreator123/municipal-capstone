@@ -73,6 +73,7 @@ class Settings:
     max_upload_bytes: int
     google_client_id: str = ""
     environment: str = "development"
+    demo_mode: bool = True
     is_vercel: bool = False
     frontend_origins: tuple[str, ...] = ()
     cron_secret: str = ""
@@ -101,6 +102,10 @@ class Settings:
     @property
     def use_smtp_email(self) -> bool:
         return bool(self.smtp_user.strip() and self.smtp_password.strip())
+
+    @property
+    def DEMO_MODE(self) -> bool:
+        return self.demo_mode
 
     @property
     def SMTP_HOST(self) -> str:
@@ -154,6 +159,8 @@ def get_settings() -> Settings:
     )
 
     is_vercel = os.getenv("VERCEL", "").strip().lower() in {"1", "true", "yes"}
+    demo_mode_raw = os.getenv("DEMO_MODE", "true").strip().lower()
+    demo_mode = demo_mode_raw not in {"0", "false", "no", "off"}
     uploads_dir = Path("/tmp/uploads") if is_vercel else (BACKEND_DIR / "uploads")
     frontend_origins = parse_frontend_origins(os.getenv("FRONTEND_ORIGINS", ""))
 
@@ -175,6 +182,7 @@ def get_settings() -> Settings:
         max_upload_bytes=max_upload_mb * 1024 * 1024,
         google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip(),
         environment=os.getenv("ENVIRONMENT", "development").strip().lower() or "development",
+        demo_mode=demo_mode,
         is_vercel=is_vercel,
         frontend_origins=frontend_origins,
         cron_secret=os.getenv("CRON_SECRET", "").strip(),

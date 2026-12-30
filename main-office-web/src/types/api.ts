@@ -496,3 +496,49 @@ export interface NotificationSummaryResponse {
   scope_label: string;
   items: NotificationItem[];
 }
+
+export interface DemoMainOfficeAccount {
+  email: string;
+  full_name: string;
+  role: 'SYSTEM_ADMIN' | 'MAIN_OFFICE';
+  municipality_id: number | null;
+  municipality_code: string;
+  municipality_name: string;
+  district: string;
+}
+
+export interface DemoMainOfficeDirectory {
+  portal: 'main_office';
+  demo_mode: boolean;
+  system_admin: DemoMainOfficeAccount | null;
+  accounts: DemoMainOfficeAccount[];
+}
+
+export type StaffRoleName = 'SYSTEM_ADMIN' | 'MAIN_OFFICE' | 'SUBDIVISION' | 'LOCAL_TEAM';
+export type CreatableStaffRole = 'MAIN_OFFICE' | 'SUBDIVISION' | 'LOCAL_TEAM';
+
+export interface StaffUser {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  role: StaffRoleName;
+  municipality_id: number | null;
+  municipality_code: string | null;
+  municipality_name: string | null;
+  subdivision_id: number | null;
+  subdivision_code: string | null;
+  subdivision_name: string | null;
+  local_team_id: number | null;
+  local_team_name: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface StaffListResponse {
+  items: StaffUser[];
+  total: number;
+  demo_mode: boolean;
+  scope_municipality_id: number | null;
+  counts_by_role: Record<string, number>;
+}

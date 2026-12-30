@@ -8,6 +8,7 @@ import { ComplaintsQueuePage } from './pages/ComplaintsQueuePage';
 import { ComplaintTriagePage } from './pages/ComplaintTriagePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
+import { StaffManagementPage } from './pages/StaffManagementPage';
 
 function CommandProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -57,6 +58,14 @@ export function App() {
               element={
                 <CommandProtectedRoute>
                   <ComplaintTriagePage />
+                </CommandProtectedRoute>
+              }
+            />
+            <Route
+              path="/staff"
+              element={
+                <CommandProtectedRoute>
+                  <StaffManagementPage />
                 </CommandProtectedRoute>
               }
             />

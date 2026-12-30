@@ -263,3 +263,44 @@ export interface NotificationSummaryResponse {
   scope_label: string;
   items: NotificationItem[];
 }
+
+export interface DemoSubdivisionAccount {
+  email: string;
+  full_name: string;
+  role: 'SUBDIVISION' | 'LOCAL_TEAM';
+  municipality_id: number;
+  municipality_code: string;
+  municipality_name: string;
+  subdivision_id: number;
+  subdivision_name: string;
+  local_team_id: number | null;
+  local_team_name: string | null;
+}
+
+export interface DemoSubdivisionEntry {
+  subdivision_id: number;
+  subdivision_code: string;
+  subdivision_name: string;
+  zone_name: string;
+  department_code: string;
+  department_name: string;
+  supervisor: DemoSubdivisionAccount | null;
+  teams: DemoSubdivisionAccount[];
+}
+
+export interface DemoSubdivisionMunicipality {
+  municipality_id: number;
+  municipality_code: string;
+  municipality_name: string;
+  district: string;
+  subdivisions: DemoSubdivisionEntry[];
+}
+
+export interface DemoSubdivisionDirectory {
+  portal: 'subdivision';
+  demo_mode: boolean;
+  municipality_count: number;
+  subdivision_count: number;
+  team_count: number;
+  municipalities: DemoSubdivisionMunicipality[];
+}

@@ -4,7 +4,9 @@ import type {
   ComplaintDetail,
   ComplaintMessage,
   ComplaintSummary,
+  CreatableStaffRole,
   DashboardAnalytics,
+  DemoMainOfficeDirectory,
   EmergencyContact,
   EmergencyContactsResponse,
   LocalTeam,
@@ -12,6 +14,8 @@ import type {
   NearbyDuplicatesResponse,
   NotificationSummaryResponse,
   SlaEscalationResponse,
+  StaffListResponse,
+  StaffUser,
   Subdivision,
   UserProfile,
   Ward,
@@ -103,6 +107,14 @@ export const api = {
 
   me(): Promise<UserProfile> {
     return apiRequest<UserProfile>('/api/auth/me');
+  },
+
+  getDemoDirectory(): Promise<DemoMainOfficeDirectory> {
+    return apiRequest<DemoMainOfficeDirectory>(
+      '/api/auth/demo-directory?portal=main_office',
+      {},
+      { auth: false }
+    );
   },
 
   // Analytics & SLA
@@ -336,5 +348,53 @@ export const api = {
 
   getNotificationSummary(limit = 25): Promise<NotificationSummaryResponse> {
     return apiRequest<NotificationSummaryResponse>(`/api/notifications/summary?limit=${limit}`);
+  },
+
+  // Staff & Offices Management
+  listStaffUsers(params?: {
+    municipality_id?: number | null;
+    role?: string | null;
+    search?: string | null;
+    include_inactive?: boolean;
+  }): Promise<StaffListResponse> {
+    const sp = new URLSearchParams();
+    if (params?.municipality_id) sp.set('municipality_id', String(params.municipality_id));
+    if (params?.role) sp.set('role', params.role);
+    if (params?.search) sp.set('search', params.search);
+    if (params?.include_inactive === false) sp.set('include_inactive', 'false');
+    const qs = sp.toString();
+    return apiRequest<StaffListResponse>(`/api/staff/users${qs ? `?${qs}` : ''}`);
+  },
+
+  createStaffUser(payload: {
+    full_name: string;
+    email: string;
+    phone?: string | null;
+    password: string;
+    role: CreatableStaffRole;
+    municipality_id?: number | null;
+    subdivision_id?: number | null;
+    local_team_id?: number | null;
+  }): Promise<StaffUser> {
+    return apiRequest<StaffUser>('/api/staff/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateStaffUser(
+    userId: string,
+    payload: {
+      full_name?: string;
+      phone?: string | null;
+      is_active?: boolean;
+      subdivision_id?: number | null;
+      local_team_id?: number | null;
+    }
+  ): Promise<StaffUser> {
+    return apiRequest<StaffUser>(`/api/staff/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   },
 };
